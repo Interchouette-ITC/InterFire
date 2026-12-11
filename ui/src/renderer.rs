@@ -20,9 +20,29 @@ const GRAPHICS_OVERRIDES: &[&str] = &[
     "ZED_DEVICE_ID",
 ];
 
-static RETRY_DURING_STARTUP: AtomicBool = AtomicBool::new(false);
+static LOGGER: RendererLogger = RendererLogger {
+    retry_during_startup: AtomicBool::new(false),
+    backend_error_during_startup: AtomicBool::new(false),
+};
 
-struct RendererLogger;
+struct RendererLogger {
+    retry_during_startup: AtomicBool,
+    backend_error_during_startup: AtomicBool,
+}
+
+impl RendererLogger {
+    fn observe_backend_error(&self, target: &str) {
+        if self.retry_during_startup.load(Ordering::Relaxed) && is_backend_target(target) {
+            self.backend_error_during_startup
+                .store(true, Ordering::Relaxed);
+        }
+    }
+
+    fn should_retry_window_error(&self) -> bool {
+        self.retry_during_startup.load(Ordering::Relaxed)
+            && self.backend_error_during_startup.load(Ordering::Relaxed)
+    }
+}
 
 impl log::Log for RendererLogger {
     fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
@@ -34,9 +54,10 @@ impl log::Log for RendererLogger {
             return;
         }
         eprintln!("{}: {}", record.target(), record.args());
+        self.observe_backend_error(record.target());
         if should_retry(
             record.target(),
-            RETRY_DURING_STARTUP.load(Ordering::Relaxed),
+            self.retry_during_startup.load(Ordering::Relaxed),
         ) {
             eprintln!("GPU initialization failed; restarting InterFire with software rendering.");
             reexec_with_software();
@@ -48,6 +69,13 @@ impl log::Log for RendererLogger {
 
 fn should_retry(target: &str, retry_during_startup: bool) -> bool {
     retry_during_startup && target.starts_with("wgpu::backend::")
+}
+
+fn is_backend_target(target: &str) -> bool {
+    target == "wgpu_hal"
+        || target.starts_with("wgpu_hal::")
+        || target == "wgpu_core"
+        || target.starts_with("wgpu_core::")
 }
 
 fn software_requested(native_gpu: Option<&str>, backend_set: bool, is_retry: bool) -> bool {
@@ -83,13 +111,13 @@ pub fn init() {
         reexec_with_software();
     }
 
-    RETRY_DURING_STARTUP.store(
+    LOGGER.retry_during_startup.store(
         !GRAPHICS_OVERRIDES
             .iter()
             .any(|name| std::env::var_os(name).is_some()),
         Ordering::Relaxed,
     );
-    if let Err(error) = log::set_logger(&RendererLogger) {
+    if let Err(error) = log::set_logger(&LOGGER) {
         eprintln!("Could not initialize GPU error reporting: {error}");
         std::process::exit(1);
     }
@@ -97,12 +125,20 @@ pub fn init() {
 }
 
 pub fn startup_finished() {
-    RETRY_DURING_STARTUP.store(false, Ordering::Relaxed);
+    LOGGER.retry_during_startup.store(false, Ordering::Relaxed);
+}
+
+pub fn retry_after_window_error() {
+    if LOGGER.should_retry_window_error() {
+        eprintln!("GPU initialization failed; restarting InterFire with software rendering.");
+        reexec_with_software();
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{should_retry, software_requested};
+    use super::{RendererLogger, should_retry, software_requested};
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     #[test]
     fn retries_wgpu_backend_errors_only_during_startup() {
@@ -118,5 +154,44 @@ mod tests {
         assert!(software_requested(Some("0"), false, false));
         assert!(!software_requested(Some("0"), true, false));
         assert!(!software_requested(Some("0"), false, true));
+    }
+
+    #[test]
+    fn retries_backend_error_only_if_window_open_fails() {
+        let logger = RendererLogger {
+            retry_during_startup: AtomicBool::new(true),
+            backend_error_during_startup: AtomicBool::new(false),
+        };
+        logger.observe_backend_error("other");
+        assert!(!logger.should_retry_window_error());
+        log::Log::log(
+            &logger,
+            &log::Record::builder()
+                .level(log::Level::Error)
+                .target("wgpu_hal::vulkan::instance")
+                .args(format_args!("enumerate_adapters failed"))
+                .build(),
+        );
+        assert!(!should_retry("wgpu_hal::vulkan::instance", true));
+        assert!(logger.should_retry_window_error());
+        logger.retry_during_startup.store(false, Ordering::Relaxed);
+        assert!(!logger.should_retry_window_error());
+    }
+
+    #[test]
+    fn core_errors_are_recorded_and_respect_renderer_overrides() {
+        let enabled = RendererLogger {
+            retry_during_startup: AtomicBool::new(true),
+            backend_error_during_startup: AtomicBool::new(false),
+        };
+        enabled.observe_backend_error("wgpu_core::instance");
+        assert!(enabled.should_retry_window_error());
+
+        let logger = RendererLogger {
+            retry_during_startup: AtomicBool::new(false),
+            backend_error_during_startup: AtomicBool::new(false),
+        };
+        logger.observe_backend_error("wgpu_hal::vulkan");
+        assert!(!logger.should_retry_window_error());
     }
 }

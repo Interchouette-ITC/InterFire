@@ -111,6 +111,8 @@ fn main() {
             );
             if let Err(error) = result {
                 eprintln!("Could not open InterFire window: {error}");
+                #[cfg(target_os = "linux")]
+                renderer::retry_after_window_error();
                 cx.update(|app| app.quit());
             }
         })

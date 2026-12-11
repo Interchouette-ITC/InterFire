@@ -118,8 +118,10 @@ Use `make ui-test` (and CI) when the packages are present.
 
 InterFire tries the GPU first. On Linux, if wgpu reports a backend error while
 creating the initial window, InterFire restarts once with Mesa software rendering
-before starting the tray. Detection relies on wgpu's error logs and does not
-cover every possible graphics failure.
+before starting the tray. A wgpu-hal or wgpu-core error triggers a retry only if
+window creation also fails, allowing GPUI to use another working adapter.
+Detection relies on wgpu's error logs and does not cover every possible graphics
+failure.
 
 Set `INTERFIRE_UI_NATIVE_GPU=0` to select software rendering, or
 `INTERFIRE_UI_NATIVE_GPU=1` to leave graphics settings unchanged without retry.
