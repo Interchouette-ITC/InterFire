@@ -77,10 +77,11 @@ Desktop UI (`interfire-ui`) draws with GPUI and uses the GPU first. On Linux,
 detectable wgpu backend errors during initial window creation cause a one-time
 retry requesting Mesa software rendering. The GL loader must honor the software
 request; proprietary GL drivers may still use hardware. Explicit graphics
-overrides disable the automatic retry; `INTERFIRE_UI_NATIVE_GPU=0` requests
-software rendering, while
-`INTERFIRE_UI_NATIVE_GPU=1` disables the retry and leaves existing graphics
-settings unchanged. The terminal client (`interfire-tui`) does not need a GPU.
+overrides disable the automatic retry. To request software rendering, unset
+`WGPU_BACKEND` and set `INTERFIRE_UI_NATIVE_GPU=0`; if `WGPU_BACKEND` is set,
+the software request is skipped. `INTERFIRE_UI_NATIVE_GPU=1` disables the retry
+and leaves existing graphics settings unchanged. The terminal client
+(`interfire-tui`) does not need a GPU.
 
 Tray icons use StatusNotifierItem. On GNOME, a visible tray needs a shell that
 exposes SNI; when registration fails, Status chrome still reports tray state

@@ -37,7 +37,7 @@ make ebpf           # nightly + bpf-linker; refreshes embedded object
 make ui             # build interfire-ui (needs GPUI system libs; see ui-gpui.md)
 make ui-test        # test interfire-ui (same system libs)
 make run-daemon     # interfired smoke (--no-ebpf --no-nfqueue, SOCKET=/tmp/interfire.sock)
-make run-ui         # interfire-ui against SOCKET (CPU software GL by default)
+make run-ui         # interfire-ui against SOCKET (GPU first)
 make run-tui        # interfire-tui against SOCKET
 make run-ctl        # interfirectl ping against SOCKET
 make memcheck       # idle interfired VmRSS vs < 40 MiB (non-root)

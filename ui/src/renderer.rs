@@ -87,10 +87,10 @@ fn software_conflict(
     vulkan_filter: Option<&OsStr>,
     software_gl: Option<&OsStr>,
 ) -> Option<&'static str> {
-    if vulkan_filter.is_some_and(|value| value != "*lvp*") {
+    if vulkan_filter.is_some_and(|value| !value.eq_ignore_ascii_case(OsStr::new("*lvp*"))) {
         return Some("VK_LOADER_DRIVERS_SELECT");
     }
-    if software_gl.is_some_and(|value| value != "1") {
+    if software_gl.is_some_and(|value| value != "1" && value != "true") {
         return Some("LIBGL_ALWAYS_SOFTWARE");
     }
     None
@@ -194,6 +194,11 @@ mod tests {
             software_conflict(Some(OsStr::new("*lvp*")), Some(OsStr::new("1"))),
             None
         );
+        assert_eq!(
+            software_conflict(Some(OsStr::new("*LVP*")), Some(OsStr::new("true"))),
+            None
+        );
+        assert_eq!(software_conflict(Some(OsStr::new("*LvP*")), None), None);
     }
 
     #[test]

@@ -32,7 +32,7 @@
 | `make ui`               | Build `interfire-ui` (needs GPUI system libs; see [`../docs-dev/ui-gpui.md`](../docs-dev/ui-gpui.md)) |
 | `make ui-test`          | Test `interfire-ui` (same system libs; also run in CI)                                                |
 | `make run-daemon`       | Smoke `interfired` (`--no-ebpf --no-nfqueue`)                                                         |
-| `make run-ui`           | Run `interfire-ui` (GPU first; `INTERFIRE_UI_NATIVE_GPU=0` requests software)                         |
+| `make run-ui`           | Run `interfire-ui` (GPU first; use `env -u WGPU_BACKEND INTERFIRE_UI_NATIVE_GPU=0 make run-ui` to request software) |
 | `make run-tui`          | Run `interfire-tui`                                                                                   |
 | `make run-ctl`          | `interfirectl ping` smoke                                                                             |
 | `make ebpf`             | Rebuild embedded eBPF object (nightly + bpf-linker)                                                   |
