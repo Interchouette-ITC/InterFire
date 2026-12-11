@@ -114,25 +114,31 @@ Use `make ui-test` (and CI) when the packages are present.
 - Local smoke: `make run-ui` (shared `SOCKET`, default `/tmp/interfire.sock`; see [`DEVELOPMENT.md`](DEVELOPMENT.md))
 - Packaging: `make deb` builds `interfire_*.deb` for Debian (stable) GNOME and Pop!\_OS; verify with [`../docs/install-matrix.md`](../docs/install-matrix.md)
 
-## Renderer (software by default)
+## Renderer
 
-GPUI needs a modern GPU path. Weak or older cards often fail at startup (wgpu
-pipeline validation). **Default:** the binary re-execs with CPU software GL
-(`LIBGL_ALWAYS_SOFTWARE=1`, `WGPU_BACKEND=gl`) unless:
+InterFire tries the GPU first. On Linux, if wgpu reports a backend error while
+creating the initial window, InterFire restarts once with Mesa software rendering
+before starting the tray. Detection relies on wgpu's error logs and does not
+cover every possible graphics failure.
 
-- `INTERFIRE_UI_NATIVE_GPU=1` (use the real GPU / existing graphics env), or
-- `WGPU_BACKEND` is already set (honour memcheck, profile, or operator override).
+Set `INTERFIRE_UI_NATIVE_GPU=0` to select software rendering, or
+`INTERFIRE_UI_NATIVE_GPU=1` to leave graphics settings unchanged without retry.
+The automatic retry is also disabled by explicit `DRI_PRIME`, `GALLIUM_DRIVER`,
+`LIBGL_ALWAYS_SOFTWARE`, `MESA_LOADER_DRIVER_OVERRIDE`, `MESA_VK_DEVICE_SELECT`,
+`VK_ADD_DRIVER_FILES`, `VK_DRIVER_FILES`, `VK_ICD_FILENAMES`,
+`VK_LOADER_DRIVERS_DISABLE`, `VK_LOADER_DRIVERS_SELECT`, `WGPU_ADAPTER_NAME`,
+`WGPU_BACKEND`, or `ZED_DEVICE_ID` settings.
+An existing `WGPU_BACKEND` also takes precedence over `INTERFIRE_UI_NATIVE_GPU=0`.
 
-Expect lower frame smoothness on software GL; that is intentional so low-end
-dogfood machines still run the desktop client. `make memcheck-ui` / `make profile-ui`
-already set the software env explicitly.
+Software rendering is slower and uses more CPU. `make memcheck-ui` and
+`make profile-ui` set their software environment explicitly.
 
 ## Memory and profiling
 
 ### Why ~190 MiB idle is expected (GPUI floor)
 
 `make memcheck-ui` samples `/proc/<pid>/VmRSS` on a **release** `interfire-ui`
-with software GL defaults (`LIBGL_ALWAYS_SOFTWARE=1`, `WGPU_BACKEND=gl`).
+with explicit software GL settings (`LIBGL_ALWAYS_SOFTWARE=1`, `WGPU_BACKEND=gl`).
 
 | Process                   | Typical idle VmRSS | Gate                                   | Notes                                                                   |
 | ------------------------- | ------------------ | -------------------------------------- | ----------------------------------------------------------------------- |

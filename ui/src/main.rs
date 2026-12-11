@@ -17,6 +17,8 @@ mod ipc_poll;
 mod log_buf;
 mod network_view;
 mod proc_sample;
+#[cfg(target_os = "linux")]
+mod renderer;
 mod rss_probe;
 mod rules;
 mod rules_view;
@@ -30,7 +32,6 @@ mod tray;
 mod tray_host;
 
 use std::env;
-use std::process::Command;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
@@ -49,9 +50,8 @@ use crate::tray_host::{TrayAction, TrayHost};
 static ALLOC: hotpath::CountingAllocator = hotpath::CountingAllocator::new();
 
 fn main() {
-    // Weak GPUs cannot run GPUI/wgpu natively; default to CPU software GL unless
-    // the operator opts into native GPU or already set WGPU_BACKEND (e.g. memcheck).
-    apply_default_renderer_env();
+    #[cfg(target_os = "linux")]
+    renderer::init();
 
     // When built with `--features hotpath` (and optionally `hotpath-alloc`), print a
     // report after `HOTPATH_SHUTDOWN_MS` (default off; `make profile-ui` sets 8s).
@@ -69,22 +69,8 @@ fn main() {
         );
         cx.set_app_identity("net.interchouette.InterFire", "InterFire");
 
-        #[cfg(target_os = "linux")]
-        let (tray_host, tray_actions) = match TrayHost::try_spawn(TrayState::Unavailable) {
-            Some((host, actions)) => {
-                // Tray owns process life: closing the last window must not quit.
-                cx.set_quit_mode(QuitMode::Explicit);
-                (Some(host), Some(actions))
-            }
-            None => (None, None),
-        };
-
-        let socket_for_window = socket.clone();
-        let probe_for_window = probe;
-        #[cfg(target_os = "linux")]
-        let tray_for_window = tray_host.clone();
         cx.spawn(async move |cx| {
-            let _ = cx.open_window(
+            let result = cx.open_window(
                 WindowOptions {
                     titlebar: Some(TitlebarOptions {
                         title: Some("InterFire".into()),
@@ -94,23 +80,41 @@ fn main() {
                     ..WindowOptions::default()
                 },
                 |window, cx| {
+                    #[cfg(target_os = "linux")]
+                    let tray_host = {
+                        renderer::startup_finished();
+                        match TrayHost::try_spawn(TrayState::Unavailable) {
+                            Some((host, actions)) => {
+                                // Tray owns process life: closing the last window must not quit.
+                                cx.set_quit_mode(QuitMode::Explicit);
+                                spawn_tray_action_loop(
+                                    socket.clone(),
+                                    probe,
+                                    Some(host.clone()),
+                                    actions,
+                                    cx,
+                                );
+                                Some(host)
+                            }
+                            None => None,
+                        }
+                    };
                     build_root(
-                        socket_for_window.clone(),
-                        probe_for_window,
+                        socket.clone(),
+                        probe,
                         #[cfg(target_os = "linux")]
-                        tray_for_window.clone(),
+                        tray_host,
                         window,
                         cx,
                     )
                 },
             );
+            if let Err(error) = result {
+                eprintln!("Could not open InterFire window: {error}");
+                cx.update(|app| app.quit());
+            }
         })
         .detach();
-
-        #[cfg(target_os = "linux")]
-        if let Some(actions) = tray_actions {
-            spawn_tray_action_loop(socket, probe, tray_host, actions, cx);
-        }
     });
 }
 
@@ -232,57 +236,6 @@ fn profile_shutdown_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// Decision for default graphics env (unit-tested; no process mutation).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum RendererEnvDecision {
-    LeaveAlone,
-    ApplySoftware,
-}
-
-fn renderer_env_decision(
-    native_gpu: Option<&str>,
-    wgpu_backend: Option<&str>,
-) -> RendererEnvDecision {
-    if native_gpu == Some("1") {
-        return RendererEnvDecision::LeaveAlone;
-    }
-    if wgpu_backend.is_some() {
-        return RendererEnvDecision::LeaveAlone;
-    }
-    RendererEnvDecision::ApplySoftware
-}
-
-/// Re-exec with software GL when needed (`#![forbid(unsafe_code)]` blocks `env::set_var`).
-fn apply_default_renderer_env() {
-    let native = env::var("INTERFIRE_UI_NATIVE_GPU").ok();
-    let wgpu = env::var("WGPU_BACKEND").ok();
-    if renderer_env_decision(native.as_deref(), wgpu.as_deref())
-        != RendererEnvDecision::ApplySoftware
-    {
-        return;
-    }
-    reexec_with_software_gl();
-}
-
-fn reexec_with_software_gl() -> ! {
-    let exe = env::current_exe().expect("current_exe for software-GL re-exec");
-    let mut cmd = Command::new(exe);
-    cmd.env("LIBGL_ALWAYS_SOFTWARE", "1")
-        .env("WGPU_BACKEND", "gl")
-        .args(env::args_os().skip(1));
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        let err = cmd.exec();
-        panic!("software-GL re-exec failed: {err}");
-    }
-    #[cfg(not(unix))]
-    {
-        let status = cmd.status().expect("software-GL child for non-unix host");
-        std::process::exit(status.code().unwrap_or(1));
-    }
-}
-
 fn parse_args(args: impl IntoIterator<Item = String>) -> (String, Option<RssProbeMode>) {
     let mut socket = DEFAULT_SOCKET_PATH.to_owned();
     let mut probe = None;
@@ -298,7 +251,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> (String, Option<RssProb
 
 #[cfg(test)]
 mod tests {
-    use super::{RendererEnvDecision, parse_args, renderer_env_decision};
+    use super::parse_args;
     use crate::rss_probe::RssProbeMode;
     use interfire_proto::DEFAULT_SOCKET_PATH;
 
@@ -313,33 +266,5 @@ mod tests {
         ]);
         assert_eq!(socket, "/tmp/interfire.sock");
         assert_eq!(probe, Some(RssProbeMode::PromptLoad));
-    }
-
-    #[test]
-    fn renderer_env_defaults_to_software() {
-        assert_eq!(
-            renderer_env_decision(None, None),
-            RendererEnvDecision::ApplySoftware
-        );
-    }
-
-    #[test]
-    fn renderer_env_respects_native_gpu_flag() {
-        assert_eq!(
-            renderer_env_decision(Some("1"), None),
-            RendererEnvDecision::LeaveAlone
-        );
-        assert_eq!(
-            renderer_env_decision(Some("0"), None),
-            RendererEnvDecision::ApplySoftware
-        );
-    }
-
-    #[test]
-    fn renderer_env_respects_existing_wgpu_backend() {
-        assert_eq!(
-            renderer_env_decision(None, Some("vulkan")),
-            RendererEnvDecision::LeaveAlone
-        );
     }
 }

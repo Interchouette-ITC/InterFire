@@ -73,11 +73,12 @@ Architecture: `x86_64`. Runtime assumptions: systemd (see
 usable eBPF features, and NFQUEUE support. CI may use Ubuntu runners as a
 compile proxy only; that does not expand the support claim.
 
-Desktop UI (`interfire-ui`) draws with GPUI. On older or weak GPUs that cannot
-meet that requirement, the app **defaults to CPU software rendering** so the
-window still opens (slower, more CPU). Set `INTERFIRE_UI_NATIVE_GPU=1` only on
-machines known to support modern GPU drawing for GPUI. The terminal client
-(`interfire-tui`) does not need a GPU.
+Desktop UI (`interfire-ui`) draws with GPUI and uses the GPU first. On Linux,
+detectable wgpu backend errors during initial window creation cause a one-time
+retry with Mesa software rendering. Explicit graphics overrides disable the
+automatic retry; `INTERFIRE_UI_NATIVE_GPU=0` selects software rendering, while
+`INTERFIRE_UI_NATIVE_GPU=1` disables the retry and leaves existing graphics
+settings unchanged. The terminal client (`interfire-tui`) does not need a GPU.
 
 Tray icons use StatusNotifierItem. On GNOME, a visible tray needs a shell that
 exposes SNI; when registration fails, Status chrome still reports tray state

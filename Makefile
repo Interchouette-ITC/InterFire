@@ -39,8 +39,8 @@ help:
 	@echo "  make ui             build interfire-ui (GPUI desktop client)"
 	@echo "  make ui-test        test interfire-ui (needs X11/Wayland UI libs)"
 	@echo "  make run-daemon     run interfired (smoke: --no-ebpf --no-nfqueue)"
-	@echo "  make run-ui         run interfire-ui (software GL default; SOCKET=$(SOCKET))"
-	@echo "                      native GPU: INTERFIRE_UI_NATIVE_GPU=1 make run-ui"
+	@echo "  make run-ui         run interfire-ui (GPU first; SOCKET=$(SOCKET))"
+	@echo "                      force software: INTERFIRE_UI_NATIVE_GPU=0 make run-ui"
 	@echo "  make run-tui        run interfire-tui (SOCKET=$(SOCKET))"
 	@echo "  make run-ctl        run interfirectl ping (SOCKET=$(SOCKET))"
 	@echo "  make ebpf           rebuild embedded TCP-connect eBPF object (nightly)"
@@ -180,7 +180,7 @@ ui-test:
 	$(CARGO) test -p interfire-ui
 
 ## Smoke run aliases (foreground). Override socket: `make run-ui SOCKET=/path/to.sock`.
-## `interfire-ui` defaults to CPU software GL; use `INTERFIRE_UI_NATIVE_GPU=1` for native GPU.
+## `interfire-ui` uses the GPU first; use `INTERFIRE_UI_NATIVE_GPU=0` for software.
 run-daemon:
 	$(CARGO) run -p interfire-daemon -- --socket=$(SOCKET) --no-ebpf --no-nfqueue
 

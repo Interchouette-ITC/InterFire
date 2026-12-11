@@ -68,17 +68,17 @@ make run-ui
 make run-tui
 ```
 
-`make run-ui` / bare `interfire-ui` uses **CPU software rendering** by default so
-weak GPUs still open a window. On a machine with a capable GPU:
+`make run-ui` / bare `interfire-ui` uses the GPU first. On Linux, detectable
+wgpu backend errors during initial window creation trigger one software-rendering
+retry. To select software rendering explicitly:
 
 ```bash
-INTERFIRE_UI_NATIVE_GPU=1 make run-ui
+INTERFIRE_UI_NATIVE_GPU=0 make run-ui
 ```
 
-If you force native GPU on hardware that is too old for GPUI, startup can panic
-in wgpu (for example `Too many vertex shader storage blocks`). Unset
-`INTERFIRE_UI_NATIVE_GPU` (or avoid setting a conflicting `WGPU_BACKEND`) so the
-software default applies again.
+`INTERFIRE_UI_NATIVE_GPU=1` leaves graphics settings unchanged without automatic retry.
+Explicit graphics environment settings also disable the retry; see
+[`ui-gpui.md`](ui-gpui.md#renderer) for details.
 
 Equivalent cargo forms:
 
