@@ -1,6 +1,7 @@
 use std::os::unix::process::CommandExt;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::{env, ffi::OsStr};
 
 const GRAPHICS_OVERRIDES: &[&str] = &[
     "INTERFIRE_UI_NATIVE_GPU",
@@ -82,6 +83,19 @@ fn software_requested(native_gpu: Option<&str>, backend_set: bool, is_retry: boo
     native_gpu.is_some_and(|value| value != "1") && !backend_set && !is_retry
 }
 
+fn software_conflict(
+    vulkan_filter: Option<&OsStr>,
+    software_gl: Option<&OsStr>,
+) -> Option<&'static str> {
+    if vulkan_filter.is_some_and(|value| value != "*lvp*") {
+        return Some("VK_LOADER_DRIVERS_SELECT");
+    }
+    if software_gl.is_some_and(|value| value != "1") {
+        return Some("LIBGL_ALWAYS_SOFTWARE");
+    }
+    None
+}
+
 fn reexec_with_software() -> ! {
     let executable = match std::env::current_exe() {
         Ok(executable) => executable,
@@ -108,6 +122,15 @@ pub fn init() {
         std::env::var_os("WGPU_BACKEND").is_some(),
         std::env::var_os("INTERFIRE_UI_SOFTWARE_RETRY").is_some(),
     ) {
+        if let Some(name) = software_conflict(
+            env::var_os("VK_LOADER_DRIVERS_SELECT").as_deref(),
+            env::var_os("LIBGL_ALWAYS_SOFTWARE").as_deref(),
+        ) {
+            eprintln!(
+                "Cannot select software rendering: {name} conflicts with INTERFIRE_UI_NATIVE_GPU=0; unset or change it."
+            );
+            std::process::exit(1);
+        }
         reexec_with_software();
     }
 
@@ -137,7 +160,8 @@ pub fn retry_after_window_error() {
 
 #[cfg(test)]
 mod tests {
-    use super::{RendererLogger, should_retry, software_requested};
+    use super::{RendererLogger, should_retry, software_conflict, software_requested};
+    use std::ffi::OsStr;
     use std::sync::atomic::{AtomicBool, Ordering};
 
     #[test]
@@ -154,6 +178,22 @@ mod tests {
         assert!(software_requested(Some("0"), false, false));
         assert!(!software_requested(Some("0"), true, false));
         assert!(!software_requested(Some("0"), false, true));
+    }
+
+    #[test]
+    fn reports_conflicting_explicit_software_settings() {
+        assert_eq!(
+            software_conflict(Some(OsStr::new("other-driver")), None),
+            Some("VK_LOADER_DRIVERS_SELECT")
+        );
+        assert_eq!(
+            software_conflict(None, Some(OsStr::new("0"))),
+            Some("LIBGL_ALWAYS_SOFTWARE")
+        );
+        assert_eq!(
+            software_conflict(Some(OsStr::new("*lvp*")), Some(OsStr::new("1"))),
+            None
+        );
     }
 
     #[test]

@@ -70,10 +70,10 @@ make run-tui
 
 `make run-ui` / bare `interfire-ui` uses the GPU first. On Linux, detectable
 wgpu backend errors during initial window creation trigger one software-rendering
-retry. To select software rendering explicitly:
+retry. To request software rendering explicitly:
 
 ```bash
-INTERFIRE_UI_NATIVE_GPU=0 make run-ui
+env -u WGPU_BACKEND INTERFIRE_UI_NATIVE_GPU=0 make run-ui
 ```
 
 `INTERFIRE_UI_NATIVE_GPU=1` leaves graphics settings unchanged without automatic retry.

@@ -40,7 +40,7 @@ help:
 	@echo "  make ui-test        test interfire-ui (needs X11/Wayland UI libs)"
 	@echo "  make run-daemon     run interfired (smoke: --no-ebpf --no-nfqueue)"
 	@echo "  make run-ui         run interfire-ui (GPU first; SOCKET=$(SOCKET))"
-	@echo "                      force software: INTERFIRE_UI_NATIVE_GPU=0 make run-ui"
+	@echo "                      request software: env -u WGPU_BACKEND INTERFIRE_UI_NATIVE_GPU=0 make run-ui"
 	@echo "  make run-tui        run interfire-tui (SOCKET=$(SOCKET))"
 	@echo "  make run-ctl        run interfirectl ping (SOCKET=$(SOCKET))"
 	@echo "  make ebpf           rebuild embedded TCP-connect eBPF object (nightly)"

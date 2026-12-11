@@ -117,13 +117,15 @@ Use `make ui-test` (and CI) when the packages are present.
 ## Renderer
 
 InterFire tries the GPU first. On Linux, if wgpu reports a backend error while
-creating the initial window, InterFire restarts once with Mesa software rendering
-before starting the tray. A wgpu-hal or wgpu-core error triggers a retry only if
-window creation also fails, allowing GPUI to use another working adapter.
+creating the initial window, InterFire restarts once requesting Mesa software
+rendering before starting the tray. The GL loader must honor
+`LIBGL_ALWAYS_SOFTWARE`; a proprietary driver can still select hardware GL.
+A wgpu-hal or wgpu-core error triggers a retry only if window creation also
+fails, allowing GPUI to use another working adapter.
 Detection relies on wgpu's error logs and does not cover every possible graphics
 failure.
 
-Set `INTERFIRE_UI_NATIVE_GPU=0` to select software rendering, or
+Set `INTERFIRE_UI_NATIVE_GPU=0` to request software rendering, or
 `INTERFIRE_UI_NATIVE_GPU=1` to leave graphics settings unchanged without retry.
 The automatic retry is also disabled by explicit `DRI_PRIME`, `GALLIUM_DRIVER`,
 `LIBGL_ALWAYS_SOFTWARE`, `MESA_LOADER_DRIVER_OVERRIDE`, `MESA_VK_DEVICE_SELECT`,
@@ -131,6 +133,9 @@ The automatic retry is also disabled by explicit `DRI_PRIME`, `GALLIUM_DRIVER`,
 `VK_LOADER_DRIVERS_DISABLE`, `VK_LOADER_DRIVERS_SELECT`, `WGPU_ADAPTER_NAME`,
 `WGPU_BACKEND`, or `ZED_DEVICE_ID` settings.
 An existing `WGPU_BACKEND` also takes precedence over `INTERFIRE_UI_NATIVE_GPU=0`.
+To request software rendering, unset `WGPU_BACKEND`. Incompatible
+`VK_LOADER_DRIVERS_SELECT` or `LIBGL_ALWAYS_SOFTWARE` values are reported as
+conflicts rather than overwritten.
 
 Software rendering is slower and uses more CPU. `make memcheck-ui` and
 `make profile-ui` set their software environment explicitly.
@@ -139,8 +144,15 @@ Software rendering is slower and uses more CPU. `make memcheck-ui` and
 
 ### Why ~190 MiB idle is expected (GPUI floor)
 
-`make memcheck-ui` samples `/proc/<pid>/VmRSS` on a **release** `interfire-ui`
-with explicit software GL settings (`LIBGL_ALWAYS_SOFTWARE=1`, `WGPU_BACKEND=gl`).
+`make memcheck-ui` samples `/proc/<pid>/VmRSS` on a **release** `interfire-ui`.
+The script defaults `LIBGL_ALWAYS_SOFTWARE` to `1` and `WGPU_BACKEND` to `gl`,
+but preserves existing nonempty values. To set both explicitly:
+
+```bash
+LIBGL_ALWAYS_SOFTWARE=1 WGPU_BACKEND=gl make memcheck-ui
+```
+
+GPUI can still select Vulkan despite `WGPU_BACKEND=gl`.
 
 | Process                   | Typical idle VmRSS | Gate                                   | Notes                                                                   |
 | ------------------------- | ------------------ | -------------------------------------- | ----------------------------------------------------------------------- |
