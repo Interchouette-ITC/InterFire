@@ -13,6 +13,7 @@ mod brand;
 mod chrome;
 mod confirm_queue;
 mod filter;
+mod instance_lock;
 mod ipc_poll;
 mod log_buf;
 mod network_view;
@@ -53,6 +54,17 @@ use crate::tray_host::{TrayAction, TrayHost};
 static ALLOC: hotpath::CountingAllocator = hotpath::CountingAllocator::new();
 
 fn main() {
+    let _instance_lock = match instance_lock::acquire() {
+        Ok(Some(lock)) => lock,
+        Ok(None) => {
+            eprintln!("InterFire is already running");
+            return;
+        }
+        Err(error) => {
+            eprintln!("Could not acquire InterFire instance lock: {error}");
+            return;
+        }
+    };
     #[cfg(target_os = "linux")]
     renderer::init();
 

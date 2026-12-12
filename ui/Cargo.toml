@@ -16,6 +16,7 @@ hotpath = ["hotpath/hotpath"]
 hotpath-alloc = ["hotpath/hotpath-alloc"]
 
 [dependencies]
+fs2 = "0.4.3"
 gpui-kit = { workspace = true }
 dirs = "6"
 hotpath = { workspace = true }

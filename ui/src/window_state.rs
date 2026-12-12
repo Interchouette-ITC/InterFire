@@ -71,11 +71,6 @@ impl WindowState {
             size(px(self.width), px(self.height)),
         )
     }
-
-    fn same_geometry(self, other: Self) -> bool {
-        [self.x, self.y, self.width, self.height].map(f32::to_bits)
-            == [other.x, other.y, other.width, other.height].map(f32::to_bits)
-    }
 }
 
 fn state_path() -> Result<PathBuf, String> {
@@ -202,7 +197,6 @@ impl WindowRestore {
         }
 
         let mut previous = self.saved;
-        let mut previous_local = previous;
         cx.observe_window_bounds(window, move |_, window, _| {
             #[cfg(target_os = "linux")]
             if !ready.get() {
@@ -229,39 +223,15 @@ impl WindowRestore {
             }
             let state = WindowState::new(normal, mode);
             if state.valid() && previous != Some(state) {
-                let merged = match merge_unchanged_geometry(&path, previous_local, state) {
-                    Ok(merged) => merged,
-                    Err(error) => {
-                        eprintln!("{error}");
-                        return;
-                    }
-                };
-                if let Err(error) = write_state(&path, merged) {
+                if let Err(error) = write_state(&path, state) {
                     eprintln!("{error}");
                 } else {
-                    previous = Some(merged);
-                    previous_local = Some(state);
+                    previous = Some(state);
                 }
             }
         })
         .detach();
     }
-}
-
-fn merge_unchanged_geometry(
-    path: &Path,
-    previous_local: Option<WindowState>,
-    mut state: WindowState,
-) -> Result<WindowState, String> {
-    if previous_local.is_some_and(|previous| previous.same_geometry(state))
-        && let Some(disk) = read_state(path)?
-    {
-        state.x = disk.x;
-        state.y = disk.y;
-        state.width = disk.width;
-        state.height = disk.height;
-    }
-    Ok(state)
 }
 
 #[cfg(target_os = "linux")]
@@ -328,40 +298,5 @@ mod tests {
         let off_screen = Bounds::new(point(px(-1200.0), px(120.0)), size(px(800.0), px(600.0)));
         assert!(visible(on_screen, &[display]));
         assert!(!visible(off_screen, &[display]));
-    }
-
-    #[test]
-    fn mode_change_preserves_newer_geometry_from_another_instance() {
-        let path = std::env::temp_dir().join(format!(
-            "interfire-window-merge-{}-{:?}.json",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        let old = WindowState::new(
-            Bounds::new(point(px(10.0), px(20.0)), size(px(800.0), px(600.0))),
-            Mode::Windowed,
-        );
-        let newer = WindowState::new(
-            Bounds::new(point(px(30.0), px(40.0)), size(px(900.0), px(700.0))),
-            Mode::Windowed,
-        );
-        write_state(&path, newer).unwrap();
-        let merged = merge_unchanged_geometry(
-            &path,
-            Some(old),
-            WindowState {
-                mode: Mode::Maximized,
-                ..old
-            },
-        )
-        .unwrap();
-        assert!(merged.same_geometry(newer));
-        assert_eq!(merged.mode, Mode::Maximized);
-        let moved = WindowState { x: 50.0, ..old };
-        assert_eq!(
-            merge_unchanged_geometry(&path, Some(old), moved).unwrap(),
-            moved
-        );
-        fs::remove_file(path).unwrap();
     }
 }
