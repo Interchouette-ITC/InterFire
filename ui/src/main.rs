@@ -73,7 +73,8 @@ fn main() {
         );
         cx.set_app_identity("net.interchouette.InterFire", "InterFire");
 
-        let options = main_window_options(cx);
+        let restore = window_state::load(cx);
+        let options = main_window_options(cx, &restore);
         cx.spawn(async move |cx| {
             let result = cx.open_window(options, |window, cx| {
                 #[cfg(target_os = "linux")]
@@ -98,6 +99,7 @@ fn main() {
                 build_root(
                     socket.clone(),
                     probe,
+                    restore,
                     #[cfg(target_os = "linux")]
                     tray_host,
                     window,
@@ -172,8 +174,10 @@ fn spawn_tray_action_loop(
                     if cx.windows().is_empty() {
                         let socket = socket.clone();
                         let tray = tray_host.clone();
-                        let _ = cx.open_window(main_window_options(cx), move |window, cx| {
-                            build_root(socket.clone(), probe, tray, window, cx)
+                        let restore = window_state::load(cx);
+                        let options = main_window_options(cx, &restore);
+                        let _ = cx.open_window(options, move |window, cx| {
+                            build_root(socket.clone(), probe, restore, tray, window, cx)
                         });
                     } else if let Some(handle) = cx.windows().into_iter().next() {
                         let _ = handle.update(cx, |_, window, _| {
@@ -194,12 +198,13 @@ fn spawn_tray_action_loop(
 fn build_root(
     socket: String,
     probe: Option<RssProbeMode>,
+    restore: window_state::WindowRestore,
     #[cfg(target_os = "linux")] tray: Option<TrayHost>,
     window: &mut Window,
     cx: &mut impl AppContext,
 ) -> Entity<Root> {
     let view = cx.new(|cx| {
-        window_state::observe(window, cx);
+        restore.observe(window, cx);
         let mut app = App::new(
             socket,
             #[cfg(target_os = "linux")]
@@ -219,9 +224,9 @@ fn build_root(
     cx.new(|cx| Root::new(view, window, cx).bg(cx.theme().background))
 }
 
-fn main_window_options(cx: &gpui_kit::App) -> WindowOptions {
+fn main_window_options(cx: &gpui_kit::App, restore: &window_state::WindowRestore) -> WindowOptions {
     WindowOptions {
-        window_bounds: Some(window_state::load(cx).unwrap_or_else(|| {
+        window_bounds: Some(restore.window_bounds().unwrap_or_else(|| {
             WindowBounds::Maximized(Bounds::centered(None, size(px(1000.0), px(760.0)), cx))
         })),
         titlebar: Some(TitlebarOptions {
