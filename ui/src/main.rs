@@ -13,6 +13,7 @@ mod brand;
 mod chrome;
 mod confirm_queue;
 mod filter;
+mod instance_lock;
 mod ipc_poll;
 mod log_buf;
 mod network_view;
@@ -30,6 +31,9 @@ mod theme;
 mod tray;
 #[cfg(target_os = "linux")]
 mod tray_host;
+mod window_state;
+#[cfg(target_os = "linux")]
+mod window_x11;
 
 use std::env;
 use std::sync::mpsc::Receiver;
@@ -50,6 +54,22 @@ use crate::tray_host::{TrayAction, TrayHost};
 static ALLOC: hotpath::CountingAllocator = hotpath::CountingAllocator::new();
 
 fn main() {
+    let (socket, probe) = parse_args(env::args().skip(1));
+    let instance_lock = match instance_lock::acquire() {
+        Ok(Some(lock)) => Some(lock),
+        Ok(None) => {
+            eprintln!("InterFire is already running");
+            if probe.is_some() {
+                std::process::exit(1);
+            }
+            return;
+        }
+        Err(error) => {
+            eprintln!("Could not acquire InterFire instance lock: {error}; continuing without it");
+            None
+        }
+    };
+    let can_save_window_state = instance_lock.is_some();
     #[cfg(target_os = "linux")]
     renderer::init();
 
@@ -58,10 +78,9 @@ fn main() {
     hotpath::HotpathGuardBuilder::new(concat!(module_path!(), "::main"))
         .build_with_shutdown(Duration::from_millis(profile_shutdown_ms()));
 
-    let (socket, probe) = parse_args(env::args().skip(1));
-
     gpui_kit::application().run(move |cx| {
         gpui_kit::init(cx);
+        window_state::register_shortcuts(cx);
         theme::apply_phoenix_theme(
             theme::ChromeMode::from_appearance(cx.window_appearance()),
             None,
@@ -69,46 +88,40 @@ fn main() {
         );
         cx.set_app_identity("net.interchouette.InterFire", "InterFire");
 
+        let restore = window_state::load(cx, can_save_window_state);
+        let options = main_window_options(cx, &restore);
         cx.spawn(async move |cx| {
-            let result = cx.open_window(
-                WindowOptions {
-                    titlebar: Some(TitlebarOptions {
-                        title: Some("InterFire".into()),
-                        ..TitlebarOptions::default()
-                    }),
-                    window_background: WindowBackgroundAppearance::Opaque,
-                    ..WindowOptions::default()
-                },
-                |window, cx| {
-                    #[cfg(target_os = "linux")]
-                    let tray_host = {
-                        renderer::startup_finished();
-                        match TrayHost::try_spawn(TrayState::Unavailable) {
-                            Some((host, actions)) => {
-                                // Tray owns process life: closing the last window must not quit.
-                                cx.set_quit_mode(QuitMode::Explicit);
-                                spawn_tray_action_loop(
-                                    socket.clone(),
-                                    probe,
-                                    Some(host.clone()),
-                                    actions,
-                                    cx,
-                                );
-                                Some(host)
-                            }
-                            None => None,
+            let result = cx.open_window(options, |window, cx| {
+                #[cfg(target_os = "linux")]
+                let tray_host = {
+                    renderer::startup_finished();
+                    match TrayHost::try_spawn(TrayState::Unavailable) {
+                        Some((host, actions)) => {
+                            // Tray owns process life: closing the last window must not quit.
+                            cx.set_quit_mode(QuitMode::Explicit);
+                            spawn_tray_action_loop(
+                                socket.clone(),
+                                probe,
+                                can_save_window_state,
+                                Some(host.clone()),
+                                actions,
+                                cx,
+                            );
+                            Some(host)
                         }
-                    };
-                    build_root(
-                        socket.clone(),
-                        probe,
-                        #[cfg(target_os = "linux")]
-                        tray_host,
-                        window,
-                        cx,
-                    )
-                },
-            );
+                        None => None,
+                    }
+                };
+                build_root(
+                    socket.clone(),
+                    probe,
+                    restore,
+                    #[cfg(target_os = "linux")]
+                    tray_host,
+                    window,
+                    cx,
+                )
+            });
             if let Err(error) = result {
                 eprintln!("Could not open InterFire window: {error}");
                 #[cfg(target_os = "linux")]
@@ -124,6 +137,7 @@ fn main() {
 fn spawn_tray_action_loop(
     socket: String,
     probe: Option<RssProbeMode>,
+    can_save_window_state: bool,
     tray_host: Option<TrayHost>,
     actions: Receiver<TrayAction>,
     cx: &gpui_kit::App,
@@ -177,17 +191,11 @@ fn spawn_tray_action_loop(
                     if cx.windows().is_empty() {
                         let socket = socket.clone();
                         let tray = tray_host.clone();
-                        let _ = cx.open_window(
-                            WindowOptions {
-                                titlebar: Some(TitlebarOptions {
-                                    title: Some("InterFire".into()),
-                                    ..TitlebarOptions::default()
-                                }),
-                                window_background: WindowBackgroundAppearance::Opaque,
-                                ..WindowOptions::default()
-                            },
-                            move |window, cx| build_root(socket.clone(), probe, tray, window, cx),
-                        );
+                        let restore = window_state::load(cx, can_save_window_state);
+                        let options = main_window_options(cx, &restore);
+                        let _ = cx.open_window(options, move |window, cx| {
+                            build_root(socket.clone(), probe, restore, tray, window, cx)
+                        });
                     } else if let Some(handle) = cx.windows().into_iter().next() {
                         let _ = handle.update(cx, |_, window, _| {
                             window.activate_window();
@@ -207,11 +215,13 @@ fn spawn_tray_action_loop(
 fn build_root(
     socket: String,
     probe: Option<RssProbeMode>,
+    restore: window_state::WindowRestore,
     #[cfg(target_os = "linux")] tray: Option<TrayHost>,
     window: &mut Window,
     cx: &mut impl AppContext,
 ) -> Entity<Root> {
     let view = cx.new(|cx| {
+        restore.observe(window, cx);
         let mut app = App::new(
             socket,
             #[cfg(target_os = "linux")]
@@ -229,6 +239,20 @@ fn build_root(
         theme::apply_phoenix_theme(mode, Some(window), cx);
     });
     cx.new(|cx| Root::new(view, window, cx).bg(cx.theme().background))
+}
+
+fn main_window_options(cx: &gpui_kit::App, restore: &window_state::WindowRestore) -> WindowOptions {
+    WindowOptions {
+        window_bounds: Some(restore.window_bounds().unwrap_or_else(|| {
+            WindowBounds::Maximized(Bounds::centered(None, size(px(1000.0), px(760.0)), cx))
+        })),
+        titlebar: Some(TitlebarOptions {
+            title: Some("InterFire".into()),
+            ..TitlebarOptions::default()
+        }),
+        window_background: WindowBackgroundAppearance::Opaque,
+        ..WindowOptions::default()
+    }
 }
 
 fn profile_shutdown_ms() -> u64 {
