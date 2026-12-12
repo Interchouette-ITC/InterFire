@@ -7,10 +7,7 @@ use gpui_kit::{App, Bounds, Context, Modifiers, Pixels, Window, WindowBounds, po
 use serde::{Deserialize, Serialize};
 
 #[cfg(target_os = "linux")]
-use std::{cell::Cell, rc::Rc, time::Duration};
-
-#[cfg(target_os = "linux")]
-use gpui_kit::AsyncWindowContext;
+use std::{cell::Cell, rc::Rc};
 
 #[cfg(target_os = "linux")]
 use crate::window_x11::X11Window;
@@ -171,11 +168,11 @@ impl WindowRestore {
 
     pub fn observe<T: 'static>(self, window: &mut Window, cx: &Context<T>) {
         #[cfg(target_os = "linux")]
-        let (x11, can_confirm) = match X11Window::new(window) {
-            Ok(x11) => (x11.map(Rc::new), true),
+        let x11 = match X11Window::new(window) {
+            Ok(x11) => x11.map(Rc::new),
             Err(error) => {
                 eprintln!("Could not access X11 window: {error}");
-                (None, false)
+                None
             }
         };
         #[cfg(target_os = "linux")]
@@ -196,7 +193,7 @@ impl WindowRestore {
         let ready = Rc::new(Cell::new(self.saved.is_none()));
         #[cfg(target_os = "linux")]
         if let Some(saved) = self.saved {
-            restore_linux(window, cx, saved, x11.clone(), can_confirm, ready.clone());
+            restore_linux(window, saved, x11.clone(), ready.clone());
         }
 
         let mut previous = self.saved;
@@ -240,106 +237,26 @@ impl WindowRestore {
 #[cfg(target_os = "linux")]
 fn restore_linux(
     window: &Window,
-    cx: &App,
     saved: WindowState,
     x11: Option<Rc<X11Window>>,
-    mut can_confirm: bool,
     ready: Rc<Cell<bool>>,
 ) {
-    if let Some(x11) = &x11
-        && let Err(error) = x11.move_to(saved.bounds(), window.scale_factor())
-    {
-        eprintln!("Could not restore X11 window position: {error}");
-        can_confirm = false;
-    }
-
-    window
-        .spawn(cx, async move |cx| {
-            // Confirm the normal bounds before changing the mode, which can hide them.
-            let geometry_restored = if can_confirm {
-                let Some(confirmed) = wait_for_window(cx, |window| {
-                    restored_geometry(window, saved, x11.as_deref())
-                })
-                .await
-                else {
-                    return;
-                };
-                if !confirmed {
-                    eprintln!("Could not confirm restored window bounds");
-                }
-                confirmed
-            } else {
-                false
-            };
-
-            if saved.mode == Mode::Windowed {
-                ready.set(geometry_restored);
-                return;
-            }
-            if cx
-                .update(|window, _| {
-                    let current = Mode::current(window);
-                    match saved.mode {
-                        Mode::Maximized if current != Mode::Maximized => window.zoom_window(),
-                        Mode::Fullscreen if current != Mode::Fullscreen => {
-                            window.toggle_fullscreen();
-                        }
-                        _ => {}
-                    }
-                })
-                .is_err()
-            {
-                return;
-            }
-            if geometry_restored
-                && let Some(confirmed) =
-                    wait_for_window(cx, |window| Mode::current(window) == saved.mode).await
-            {
-                if !confirmed {
-                    eprintln!("Could not confirm restored window mode");
-                }
-                ready.set(confirmed);
-            }
-        })
-        .detach();
-}
-
-#[cfg(target_os = "linux")]
-#[expect(
-    clippy::future_not_send,
-    reason = "GPUI window state belongs to the UI thread"
-)]
-async fn wait_for_window(
-    cx: &mut AsyncWindowContext,
-    matches: impl Fn(&Window) -> bool,
-) -> Option<bool> {
-    for _ in 0..40 {
-        cx.background_executor()
-            .timer(Duration::from_millis(25))
-            .await;
-        if cx.update(|window, _| matches(window)).ok()? {
-            return Some(true);
+    window.on_next_frame(move |window, _| {
+        if let Some(x11) = &x11
+            && let Err(error) = x11.move_to(saved.bounds(), window.scale_factor())
+        {
+            eprintln!("Could not restore X11 window position: {error}");
         }
-    }
-    Some(false)
-}
-
-#[cfg(target_os = "linux")]
-fn restored_geometry(window: &Window, saved: WindowState, x11: Option<&X11Window>) -> bool {
-    if Mode::current(window) != Mode::Windowed {
-        return false;
-    }
-    let bounds = window.window_bounds().get_bounds();
-    let scale = window.scale_factor();
-    // Allow one device pixel for rounding. Wayland leaves placement to the compositor.
-    let near = |actual, expected: f32| (f32::from(actual) - expected).abs() * scale <= 1.0;
-    near(bounds.size.width, saved.width)
-        && near(bounds.size.height, saved.height)
-        && x11.is_none_or(|x11| {
-            x11.bounds(bounds, scale).is_ok_and(|actual| {
-                near(actual.origin.x, saved.x) && near(actual.origin.y, saved.y)
-            })
+        window.on_next_frame(move |window, _| {
+            match saved.mode {
+                Mode::Windowed => {}
+                Mode::Maximized if !window.is_maximized() => window.zoom_window(),
+                Mode::Fullscreen if !window.is_fullscreen() => window.toggle_fullscreen(),
+                _ => {}
+            }
+            window.on_next_frame(move |_, _| ready.set(true));
         })
+    });
 }
 
 fn write_state(path: &Path, state: WindowState) -> Result<(), String> {
