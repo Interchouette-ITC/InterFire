@@ -49,6 +49,11 @@ with GNOME, and Pop!_OS. Production latency/coexistence measurements remain open
 Packaging: `make deb` and [`packaging.md`](packaging.md). Verify install gates
 on Debian GNOME and Pop!_OS with [`install-matrix.md`](install-matrix.md).
 
+The desktop window opens maximized on first launch and remembers its size,
+position, and maximized/fullscreen state, including when reopened from the
+tray. Press F11 to enter or exit fullscreen. On Wayland, the compositor controls
+window positioning.
+
 ## Quick start
 
 ```bash
