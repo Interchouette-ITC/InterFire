@@ -54,15 +54,19 @@ use crate::tray_host::{TrayAction, TrayHost};
 static ALLOC: hotpath::CountingAllocator = hotpath::CountingAllocator::new();
 
 fn main() {
+    let (socket, probe) = parse_args(env::args().skip(1));
     let _instance_lock = match instance_lock::acquire() {
-        Ok(Some(lock)) => lock,
+        Ok(Some(lock)) => Some(lock),
         Ok(None) => {
             eprintln!("InterFire is already running");
+            if probe.is_some() {
+                std::process::exit(1);
+            }
             return;
         }
         Err(error) => {
-            eprintln!("Could not acquire InterFire instance lock: {error}");
-            return;
+            eprintln!("Could not acquire InterFire instance lock: {error}; continuing without it");
+            None
         }
     };
     #[cfg(target_os = "linux")]
@@ -72,8 +76,6 @@ fn main() {
     // report after `HOTPATH_SHUTDOWN_MS` (default off; `make profile-ui` sets 8s).
     hotpath::HotpathGuardBuilder::new(concat!(module_path!(), "::main"))
         .build_with_shutdown(Duration::from_millis(profile_shutdown_ms()));
-
-    let (socket, probe) = parse_args(env::args().skip(1));
 
     gpui_kit::application().run(move |cx| {
         gpui_kit::init(cx);

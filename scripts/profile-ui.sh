@@ -71,6 +71,7 @@ fi
 export LIBGL_ALWAYS_SOFTWARE="${LIBGL_ALWAYS_SOFTWARE:-1}"
 export WGPU_BACKEND="${WGPU_BACKEND:-gl}"
 export HOTPATH_SHUTDOWN_MS="${shutdown_ms}"
+export XDG_CONFIG_HOME="${work_dir}/config"
 
 ui_cmd=("${ui_bin}" "--socket=${socket}" "--rss-probe=idle")
 
