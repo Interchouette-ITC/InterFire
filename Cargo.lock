@@ -3756,12 +3756,18 @@ dependencies = [
 name = "interfire-ui"
 version = "0.1.0"
 dependencies = [
+ "dirs 6.0.0",
  "gpui-kit",
  "hotpath",
  "image",
  "interfire-proto",
  "ksni",
  "log",
+ "num-traits",
+ "raw-window-handle",
+ "serde",
+ "serde_json",
+ "x11rb",
 ]
 
 [[package]]
