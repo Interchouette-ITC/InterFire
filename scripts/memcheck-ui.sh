@@ -27,6 +27,7 @@ if [[ ! -x "${ui_bin}" ]]; then
 fi
 
 work_dir="$(mktemp -d)"
+export XDG_CONFIG_HOME="${work_dir}/config"
 socket="${work_dir}/interfired.sock"
 rules_path="${work_dir}/rules.toml"
 audit_path="${work_dir}/audit.log"

@@ -55,7 +55,7 @@ static ALLOC: hotpath::CountingAllocator = hotpath::CountingAllocator::new();
 
 fn main() {
     let (socket, probe) = parse_args(env::args().skip(1));
-    let _instance_lock = match instance_lock::acquire() {
+    let instance_lock = match instance_lock::acquire() {
         Ok(Some(lock)) => Some(lock),
         Ok(None) => {
             eprintln!("InterFire is already running");
@@ -69,6 +69,7 @@ fn main() {
             None
         }
     };
+    let can_save_window_state = instance_lock.is_some();
     #[cfg(target_os = "linux")]
     renderer::init();
 
@@ -87,7 +88,7 @@ fn main() {
         );
         cx.set_app_identity("net.interchouette.InterFire", "InterFire");
 
-        let restore = window_state::load(cx);
+        let restore = window_state::load(cx, can_save_window_state);
         let options = main_window_options(cx, &restore);
         cx.spawn(async move |cx| {
             let result = cx.open_window(options, |window, cx| {
@@ -101,6 +102,7 @@ fn main() {
                             spawn_tray_action_loop(
                                 socket.clone(),
                                 probe,
+                                can_save_window_state,
                                 Some(host.clone()),
                                 actions,
                                 cx,
@@ -135,6 +137,7 @@ fn main() {
 fn spawn_tray_action_loop(
     socket: String,
     probe: Option<RssProbeMode>,
+    can_save_window_state: bool,
     tray_host: Option<TrayHost>,
     actions: Receiver<TrayAction>,
     cx: &gpui_kit::App,
@@ -188,7 +191,7 @@ fn spawn_tray_action_loop(
                     if cx.windows().is_empty() {
                         let socket = socket.clone();
                         let tray = tray_host.clone();
-                        let restore = window_state::load(cx);
+                        let restore = window_state::load(cx, can_save_window_state);
                         let options = main_window_options(cx, &restore);
                         let _ = cx.open_window(options, move |window, cx| {
                             build_root(socket.clone(), probe, restore, tray, window, cx)

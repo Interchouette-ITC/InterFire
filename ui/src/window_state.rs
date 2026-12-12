@@ -112,11 +112,11 @@ pub struct WindowRestore {
     saved: Option<WindowState>,
 }
 
-pub fn load(cx: &App) -> WindowRestore {
+pub fn load(cx: &App, can_save: bool) -> WindowRestore {
     let result = state_path().and_then(|path| Ok((read_state(&path)?, path)));
     match result {
         Ok((saved, path)) => WindowRestore {
-            path: Some(path),
+            path: can_save.then_some(path),
             saved: saved.map(|state| {
                 let bounds = state.bounds();
                 let displays: Vec<_> = cx
@@ -183,18 +183,19 @@ impl WindowRestore {
             eprintln!("Could not maximize X11 window: {error}");
         }
 
-        let Some(path) = self.path else {
-            return;
-        };
-        let mut normal = self
-            .saved
-            .map_or_else(|| window.window_bounds().get_bounds(), WindowState::bounds);
         #[cfg(target_os = "linux")]
         let ready = Rc::new(Cell::new(self.saved.is_none()));
         #[cfg(target_os = "linux")]
         if let Some(saved) = self.saved {
             restore_linux(window, saved, x11.clone(), ready.clone());
         }
+
+        let Some(path) = self.path else {
+            return;
+        };
+        let mut normal = self
+            .saved
+            .map_or_else(|| window.window_bounds().get_bounds(), WindowState::bounds);
 
         let mut previous = self.saved;
         cx.observe_window_bounds(window, move |_, window, _| {
