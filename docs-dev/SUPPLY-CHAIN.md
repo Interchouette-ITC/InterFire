@@ -24,6 +24,13 @@ to `dev`.
 crate `ksni`. Unmaintained advisories fail only for direct workspace crates
 (`unmaintained = "workspace"`); yanked stays warn.
 
+`make audit` ignores [RUSTSEC-2026-0344](https://rustsec.org/advisories/RUSTSEC-2026-0344)
+(`ruzstd` 0.7 via `object` / `aya-obj`) and the current unmaintained
+transitives with no patched upgrade: `chrono`, `instant`, `paste`,
+`rustls-pemfile`, `rustybuzz`, `ttf-parser`, `zbus_names`, `zvariant`,
+and `zvariant_derive`. `cargo-deny` still treats those unmaintained
+crates as workspace-only, so they stay out of `deny.toml`.
+
 ## Dependabot
 
 [`.github/dependabot.yml`](../.github/dependabot.yml) opens weekly PRs for Cargo

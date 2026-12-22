@@ -115,9 +115,20 @@ geiger:
 
 ## Requires `cargo install cargo-audit`.
 ## RUSTSEC-2026-0344: ruzstd via object 0.36 / aya; object >=0.40 needs aya bump.
+## Remaining IDs: unmaintained transitives with no patched crate upgrade.
+## cargo-deny already skips those via unmaintained = "workspace".
 audit:
 	$(CARGO) audit \
-		--ignore RUSTSEC-2026-0344
+		--ignore RUSTSEC-2026-0344 \
+		--ignore RUSTSEC-2026-0543 \
+		--ignore RUSTSEC-2024-0384 \
+		--ignore RUSTSEC-2024-0436 \
+		--ignore RUSTSEC-2025-0134 \
+		--ignore RUSTSEC-2026-0206 \
+		--ignore RUSTSEC-2026-0192 \
+		--ignore RUSTSEC-2026-0371 \
+		--ignore RUSTSEC-2026-0370 \
+		--ignore RUSTSEC-2026-0372
 
 ## Requires `cargo install cargo-deny`.
 deny:

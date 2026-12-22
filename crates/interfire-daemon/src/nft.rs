@@ -1035,6 +1035,8 @@ table inet interfire {
             let error = install_block().expect_err("install reject");
             assert!(error.to_string().contains("install failed"));
         }
+        // Hold the nft test lock so parallel ForceNft* flags cannot leak here.
+        let _idle = nft_test_lock();
         let error = install_block().expect_err("live unavailable");
         assert!(error.to_string().contains("unavailable under unit tests"));
     }
