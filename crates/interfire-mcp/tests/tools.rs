@@ -166,17 +166,52 @@ impl Drop for LiveDaemon {
     }
 }
 
+fn interfired_bin() -> PathBuf {
+    let mut targets = Vec::new();
+    if let Ok(target) = std::env::var("CARGO_TARGET_DIR") {
+        targets.push(PathBuf::from(target));
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        for ancestor in exe.ancestors() {
+            if matches!(
+                ancestor.file_name().and_then(|name| name.to_str()),
+                Some("debug" | "release")
+            ) && let Some(target) = ancestor.parent()
+            {
+                targets.push(target.to_path_buf());
+            }
+        }
+    }
+    targets.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target"));
+
+    for target in targets {
+        for profile in ["debug", "release"] {
+            let classic = target.join(profile).join("interfired");
+            if classic.is_file() {
+                return classic;
+            }
+            let build_root = target.join(profile).join("build").join("interfire-daemon");
+            let Ok(entries) = std::fs::read_dir(build_root) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let candidate = entry.path().join("out").join("interfired");
+                if candidate.is_file() {
+                    return candidate;
+                }
+            }
+        }
+    }
+    panic!("interfired binary not found; cargo test --workspace should build it");
+}
+
 fn spawn_live_daemon() -> LiveDaemon {
     let dir = std::env::temp_dir().join(format!("interfire-mcp-live-{}", stamp()));
     std::fs::create_dir_all(&dir).unwrap();
     let socket = dir.join("interfired.sock");
     let rules = dir.join("rules.toml");
     let audit = dir.join("audit.log");
-    let bin = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/debug/interfired");
-    assert!(
-        bin.exists(),
-        "build interfired first (cargo test --workspace builds it)"
-    );
+    let bin = interfired_bin();
     let log = dir.join("daemon.log");
     let log_file = std::fs::File::create(&log).expect("daemon log");
     let child = Command::new(&bin)
