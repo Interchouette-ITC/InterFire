@@ -12,7 +12,7 @@ DOC_OUT ?= target/doc
 SOCKET ?= /tmp/interfire.sock
 
 ## Paths filtered from llvm-cov / Codecov upload (bins, BPF, live OS glue).
-COVERAGE_IGNORE := scripts/|fixtures/|crates/interfire-ebpf-programs/|crates/interfire-daemon/src/main\.rs|crates/interfirectl/src/main\.rs|crates/interfire-tui/src/main\.rs|ui/src/main\.rs|nfqueue_live\.rs|observe_live\.rs|nft_live\.rs|loader_attach\.rs|loader_live\.rs
+COVERAGE_IGNORE := scripts/|fixtures/|crates/interfire-ebpf-programs/|crates/interfire-daemon/src/main\.rs|crates/interfirectl/src/main\.rs|crates/interfire-mcp/src/main\.rs|crates/interfire-tui/src/main\.rs|ui/src/main\.rs|nfqueue_live\.rs|observe_live\.rs|nft_live\.rs|loader_attach\.rs|loader_live\.rs
 
 ## Default fuzz target: interfire_proto::Request::parse. Override: FUZZ_TARGET=… FUZZ_TIME=…
 FUZZ_TARGET ?= parse-request
@@ -105,7 +105,7 @@ fuzz:
 ## Unsafe Rust surface. Requires `cargo install cargo-geiger`.
 ## cargo-geiger rejects virtual workspace roots; scan each package manifest.
 ## Advisory only: geiger exits non-zero when unsafe appears in the tree.
-GEIGER_PACKAGES := crates/interfire-rules crates/interfire-proto crates/interfire-daemon crates/interfire-ebpf crates/interfirectl crates/interfire-tui ui
+GEIGER_PACKAGES := crates/interfire-rules crates/interfire-proto crates/interfire-daemon crates/interfire-ebpf crates/interfirectl crates/interfire-mcp crates/interfire-tui ui
 
 geiger:
 	@root=$$(pwd); for dir in $(GEIGER_PACKAGES); do \
@@ -162,7 +162,7 @@ doc:
 		'Open [`$(DOC_CRATE)/index.html`]($(DOC_CRATE)/index.html) (root [`index.html`](index.html) redirects there).' \
 		'' \
 		'Workspace crates include `interfire-rules`, `interfire-proto`, `interfire-daemon`' \
-		'(`interfired`), `interfirectl`, `interfire-tui`, and `interfire-ebpf` (loader). The BPF program' \
+		'(`interfired`), `interfirectl`, `interfire-mcp`, `interfire-tui`, and `interfire-ebpf` (loader). The BPF program' \
 		'crate is a separate Cargo workspace under `crates/interfire-ebpf-programs/` (built with `make ebpf`,' \
 		'not rustdoc).' \
 		> docs/api-rust/README.md

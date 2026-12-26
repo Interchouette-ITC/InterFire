@@ -90,6 +90,7 @@ mod tests {
             executable: "/bin/true".into(),
             verdict: "Allow".into(),
             port: 80,
+            enabled: true,
         }
     }
 

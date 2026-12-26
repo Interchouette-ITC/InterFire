@@ -1,6 +1,10 @@
 //! Versioned, bounded Unix-socket IPC framing for daemon and clients.
 #![forbid(unsafe_code)]
 
+mod json;
+
+pub use json::{CLI_JSON_SCHEMA, JsonEncodeError, encode_cli_json, request_json_command};
+
 /// IPC framing version (`v1` line prefixes).
 pub const IPC_VERSION: u16 = 1;
 /// Maximum Unix-socket frame payload size in bytes.
@@ -62,6 +66,12 @@ pub enum Request {
     RuleDelete {
         id: u64,
     },
+    RuleEnable {
+        id: u64,
+    },
+    RuleDisable {
+        id: u64,
+    },
     PromptList,
     PromptAnswer {
         id: u64,
@@ -120,6 +130,8 @@ impl Request {
             Some("status") if fields.next().is_none() => Ok(Self::Status),
             Some("rule-list") if fields.next().is_none() => Ok(Self::RuleList),
             Some("rule-delete") => parse_rule_delete(&mut fields),
+            Some("rule-enable") => parse_rule_id(&mut fields, |id| Self::RuleEnable { id }),
+            Some("rule-disable") => parse_rule_id(&mut fields, |id| Self::RuleDisable { id }),
             Some("rule-add") => parse_rule_add(&mut fields),
             Some("prompt-list") if fields.next().is_none() => Ok(Self::PromptList),
             Some("prompt-answer") => parse_prompt_answer(&mut fields),
@@ -193,10 +205,16 @@ fn parse_traffic_unblock<'a>(
 fn parse_rule_delete<'a>(
     fields: &mut impl Iterator<Item = &'a str>,
 ) -> Result<Request, ProtocolError> {
+    parse_rule_id(fields, |id| Request::RuleDelete { id })
+}
+
+fn parse_rule_id<'a>(
+    fields: &mut impl Iterator<Item = &'a str>,
+    wrap: impl FnOnce(u64) -> Request,
+) -> Result<Request, ProtocolError> {
     let id = fields.next().and_then(|value| value.parse().ok());
     if fields.next().is_none() {
-        id.map(|id| Request::RuleDelete { id })
-            .ok_or(ProtocolError::Malformed)
+        id.map(wrap).ok_or(ProtocolError::Malformed)
     } else {
         Err(ProtocolError::Malformed)
     }
@@ -312,7 +330,8 @@ pub enum Response {
 }
 
 /// Owned nftables table presence for the Network tab / `network-status`.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum NetworkTableState {
     /// Table `inet interfire` is absent.
     Missing,
@@ -440,7 +459,7 @@ pub struct StatsSummaryBody {
 }
 
 /// Parsed `stats-summary` fields (owned; for clients).
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize)]
 pub struct StatsSummary {
     pub connections: u64,
     pub denied: u64,
@@ -504,7 +523,7 @@ impl StatsSummary {
 }
 
 /// One aggregate stats row (`key|hits|allow|deny|prompt`).
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
 pub struct StatsRow {
     pub key: String,
     pub hits: u64,
@@ -580,7 +599,7 @@ impl StatsRow {
 }
 
 /// Parsed `network-status` fields (owned; for clients).
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
 pub struct NetworkStatus {
     pub table: String,
     pub queue: u16,
@@ -657,7 +676,7 @@ pub const fn network_rule_token(queue: u16) -> &'static str {
 }
 
 /// Parsed daemon status fields (owned; for clients).
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
 pub struct DaemonStatus {
     pub enforcement: String,
     pub observation: String,
@@ -782,12 +801,14 @@ impl AuditStreamRecord {
 }
 
 /// One rule row as returned by `v1 rules …`.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
 pub struct RuleRow {
     pub id: u64,
     pub executable: String,
     pub verdict: String,
     pub port: u16,
+    /// Present on current daemons; older 4-field rows default to enabled.
+    pub enabled: bool,
 }
 
 impl RuleRow {
@@ -815,7 +836,7 @@ impl RuleRow {
     }
 
     fn parse_row(row: &str) -> Result<Self, ProtocolError> {
-        let mut parts = row.splitn(4, '|');
+        let mut parts = row.splitn(5, '|');
         let id = parts
             .next()
             .and_then(|value| value.parse().ok())
@@ -826,11 +847,17 @@ impl RuleRow {
             .next()
             .and_then(|value| value.parse().ok())
             .ok_or(ProtocolError::Malformed)?;
+        let enabled = match parts.next() {
+            None | Some("enabled" | "true" | "1") => true,
+            Some("disabled" | "false" | "0") => false,
+            Some(_) => return Err(ProtocolError::Malformed),
+        };
         Ok(Self {
             id,
             executable,
             verdict,
             port,
+            enabled,
         })
     }
 
@@ -845,7 +872,7 @@ impl RuleRow {
 }
 
 /// One pending prompt row as returned by `v1 prompts …`.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
 pub struct PromptRow {
     pub id: u64,
     pub executable: String,
@@ -925,7 +952,7 @@ impl PromptRow {
 }
 
 /// One observed process row as returned by `v1 processes …`.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
 pub struct ProcessRow {
     pub pid: u32,
     pub start_ticks: u64,
@@ -1028,6 +1055,119 @@ fn unescape_field(value: &str) -> String {
         .replace("%3B", ";")
         .replace("%7C", "|")
         .replace("%25", "%")
+}
+
+/// One DNS cache row as returned by `v1 dns …`.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
+pub struct DnsRow {
+    pub hostname: String,
+    pub ipv4: String,
+    pub ttl_secs: u64,
+}
+
+impl DnsRow {
+    /// Parse a `v1 dns …` response frame into rows.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProtocolError`] when the frame is not a well-formed DNS list.
+    pub fn parse_frame(frame: &str) -> Result<Vec<Self>, ProtocolError> {
+        let payload = list_payload(frame, "dns")?;
+        if payload.is_empty() {
+            return Ok(Vec::new());
+        }
+        payload.split(',').map(Self::parse_row).collect()
+    }
+
+    fn parse_row(row: &str) -> Result<Self, ProtocolError> {
+        let mut parts = row.splitn(3, '|');
+        let hostname = parts.next().ok_or(ProtocolError::Malformed)?.to_owned();
+        let ipv4 = parts.next().ok_or(ProtocolError::Malformed)?.to_owned();
+        let ttl_secs = parts
+            .next()
+            .and_then(|value| value.parse().ok())
+            .ok_or(ProtocolError::Malformed)?;
+        if hostname.is_empty() || ipv4.is_empty() {
+            return Err(ProtocolError::Malformed);
+        }
+        Ok(Self {
+            hostname,
+            ipv4,
+            ttl_secs,
+        })
+    }
+}
+
+/// One audit-tail record (`SEQ|message`).
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
+pub struct AuditTailRecord {
+    pub sequence: u64,
+    pub message: String,
+}
+
+impl AuditTailRecord {
+    /// Parse a `v1 audit-tail …` response frame into records.
+    ///
+    /// Records are comma-separated. A comma inside a message is kept when the
+    /// following text is not the start of another `SEQ|` record.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProtocolError`] when the frame is not a well-formed audit tail.
+    pub fn parse_frame(frame: &str) -> Result<Vec<Self>, ProtocolError> {
+        let payload = list_payload(frame, "audit-tail")?;
+        if payload.is_empty() {
+            return Ok(Vec::new());
+        }
+        split_audit_records(payload)
+            .into_iter()
+            .map(Self::parse_row)
+            .collect()
+    }
+
+    fn parse_row(row: &str) -> Result<Self, ProtocolError> {
+        let (sequence, message) = row.split_once('|').ok_or(ProtocolError::Malformed)?;
+        Ok(Self {
+            sequence: sequence.parse().map_err(|_| ProtocolError::Malformed)?,
+            message: message.to_owned(),
+        })
+    }
+}
+
+fn list_payload<'a>(frame: &'a str, label: &str) -> Result<&'a str, ProtocolError> {
+    let line = frame.trim_end_matches(['\r', '\n']);
+    let mut fields = line.splitn(3, ' ');
+    match fields.next() {
+        Some("v1") => {}
+        Some(token) if token.starts_with('v') => return Err(ProtocolError::UnsupportedVersion),
+        _ => return Err(ProtocolError::Malformed),
+    }
+    if fields.next() != Some(label) {
+        return Err(ProtocolError::Malformed);
+    }
+    Ok(fields.next().unwrap_or(""))
+}
+
+fn split_audit_records(payload: &str) -> Vec<&str> {
+    let mut records = Vec::new();
+    let mut start = 0;
+    let bytes = payload.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b',' {
+            let rest = &payload[index + 1..];
+            if rest
+                .split_once('|')
+                .is_some_and(|(seq, _)| !seq.is_empty() && seq.bytes().all(|b| b.is_ascii_digit()))
+            {
+                records.push(&payload[start..index]);
+                start = index + 1;
+            }
+        }
+        index += 1;
+    }
+    records.push(&payload[start..]);
+    records
 }
 
 /// Parse `v1 error …` into the message body.
@@ -1164,16 +1304,50 @@ mod tests {
                     executable: "/bin/curl".into(),
                     verdict: "Allow".into(),
                     port: 443,
+                    enabled: true,
                 },
                 RuleRow {
                     id: 2,
                     executable: "/usr/bin/ssh".into(),
                     verdict: "Deny".into(),
                     port: 22,
+                    enabled: true,
                 },
             ])
         );
         assert_eq!(RuleRow::parse_frame("v1 rules\n"), Ok(vec![]));
+        assert_eq!(
+            RuleRow::parse_frame("v1 rules 1|/bin/curl|Allow|443|disabled\n"),
+            Ok(vec![RuleRow {
+                id: 1,
+                executable: "/bin/curl".into(),
+                verdict: "Allow".into(),
+                port: 443,
+                enabled: false,
+            }])
+        );
+        assert_eq!(
+            DnsRow::parse_frame("v1 dns example.test|203.0.113.1|30\n"),
+            Ok(vec![DnsRow {
+                hostname: "example.test".into(),
+                ipv4: "203.0.113.1".into(),
+                ttl_secs: 30,
+            }])
+        );
+        assert_eq!(DnsRow::parse_frame("v1 dns\n"), Ok(vec![]));
+        assert_eq!(
+            AuditTailRecord::parse_frame("v1 audit-tail 1|allow curl,2|deny,with comma\n"),
+            Ok(vec![
+                AuditTailRecord {
+                    sequence: 1,
+                    message: "allow curl".into(),
+                },
+                AuditTailRecord {
+                    sequence: 2,
+                    message: "deny,with comma".into(),
+                },
+            ])
+        );
         assert_eq!(
             parse_error_message("v1 error invalid_rule\n").as_deref(),
             Some("invalid_rule")
@@ -1383,6 +1557,14 @@ mod tests {
             Ok(Request::RuleDelete { id: 9 })
         );
         assert_eq!(
+            Request::parse("v1 rule-enable 9\n"),
+            Ok(Request::RuleEnable { id: 9 })
+        );
+        assert_eq!(
+            Request::parse("v1 rule-disable 9\n"),
+            Ok(Request::RuleDisable { id: 9 })
+        );
+        assert_eq!(
             Request::parse("v1 rule-add bad\n"),
             Err(ProtocolError::Malformed)
         );
@@ -1476,6 +1658,7 @@ mod tests {
             executable: "/bin/curl".into(),
             verdict: "Allow".into(),
             port: 443,
+            enabled: true,
         };
         assert!(rule.list_label().contains("/bin/curl"));
         assert_eq!(

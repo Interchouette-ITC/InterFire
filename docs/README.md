@@ -40,7 +40,8 @@ with GNOME, and Pop!_OS. Production latency/coexistence measurements remain open
 | `interfire-rules` | Deterministic application-rule matching + TOML store |
 | `interfire-proto` | Versioned, bounded Unix-socket framing |
 | `interfired` | Daemon: IPC, rules, ringbuf → `/proc` → rules → NFQUEUE |
-| `interfirectl` | One-shot CLI: `ping`, `status`, rules / prompts / dns / audit / network |
+| `interfirectl` | One-shot CLI: `ping`, `status`, rules / prompts / dns / audit / network; `--json` for agents |
+| `interfire-mcp` | MCP server (stdio) so agents can read status and, with `confirm=true`, change rules |
 | `interfire-tui` | ratatui control-plane TUI (interactive status / apps / rules / prompts / log) |
 | `interfire-ebpf*` | TCP-connect observation program + aya loader |
 | `interfire-ui` | GPUI desktop shell: tray, alert, Rules, Applications, Network, Log, Profiling |
@@ -68,6 +69,8 @@ Non-root smoke (daemon + CLI on a temp socket):
 cargo run -p interfire-daemon -- --socket=/tmp/interfire.sock --no-ebpf --no-nfqueue
 cargo run -p interfirectl -- --socket=/tmp/interfire.sock ping
 cargo run -p interfirectl -- --socket=/tmp/interfire.sock status
+cargo run -p interfirectl -- --socket=/tmp/interfire.sock --json status
+cargo run -p interfire-mcp -- --socket=/tmp/interfire.sock
 ```
 
 Isolated NFQUEUE accept/drop test (root, temporary network namespace only):
@@ -102,6 +105,8 @@ isolated NFQUEUE test is scoped.
 | Doc | Topic |
 | --- | --- |
 | [`architecture.md`](architecture.md) | Event flow, NFQUEUE verdict path, baseline |
+| [`cli-json.md`](cli-json.md) | Stable `interfirectl --json` schema (`interfire.cli.v1`) |
+| [`mcp.md`](mcp.md) | MCP server, tools, confirmation, and limits |
 | [`packaging.md`](packaging.md) | systemd units, paths, reboot recovery |
 | [`install-matrix.md`](install-matrix.md) | Install/upgrade/reboot/uninstall gates |
 | [`threat-model.md`](threat-model.md) | Assets, trust boundaries, controls |
@@ -120,7 +125,8 @@ isolated NFQUEUE test is scoped.
 crates/interfire-rules/          rule matching + TOML persistence
 crates/interfire-proto/          IPC version + frame bounds
 crates/interfire-daemon/         interfired
-crates/interfirectl/             one-shot CLI
+crates/interfirectl/             one-shot CLI (`--json` supported)
+crates/interfire-mcp/            MCP server for AI agents (stdio)
 crates/interfire-tui/            ratatui control-plane TUI
 ui/                              interfire-ui (GPUI desktop)
 crates/interfire-ebpf/           TCP event contract + aya loader

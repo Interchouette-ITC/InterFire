@@ -69,6 +69,8 @@ fn dispatch(request: Request, shared: &Shared, stream: &UnixStream) -> Response 
         }
         Request::RuleList => rule_list(shared),
         Request::RuleDelete { id } => mutate(shared, stream, Mutate::Delete { id }),
+        Request::RuleEnable { id } => mutate(shared, stream, Mutate::Enable { id }),
+        Request::RuleDisable { id } => mutate(shared, stream, Mutate::Disable { id }),
         Request::RuleAdd {
             id,
             executable,
@@ -262,7 +264,13 @@ fn enforcement_mutate(shared: &Shared, stream: &UnixStream, action: EnforcementM
         EnforcementMutate::Resume => shared.resume(),
     };
     match result {
-        Ok(()) => Response::Pong,
+        Ok(()) => {
+            match action {
+                EnforcementMutate::Pause => audit_mutate(shared, "pause"),
+                EnforcementMutate::Resume => audit_mutate(shared, "resume"),
+            }
+            Response::Pong
+        }
         Err(error) => {
             warn!(%error, "enforcement mutate failed");
             match action {
@@ -380,12 +388,24 @@ enum Mutate {
     Delete {
         id: u64,
     },
+    Enable {
+        id: u64,
+    },
+    Disable {
+        id: u64,
+    },
     Add {
         id: u64,
         executable: String,
         verdict: String,
         port: u16,
     },
+}
+
+fn audit_mutate(shared: &Shared, message: impl Into<String>) {
+    if let Ok(mut audit) = shared.audit.lock() {
+        audit.append(message);
+    }
 }
 
 fn rule_list(shared: &Shared) -> Response {
@@ -398,11 +418,12 @@ fn rule_list(shared: &Shared) -> Response {
             .iter()
             .map(|rule| {
                 format!(
-                    "{}|{}|{:?}|{}",
+                    "{}|{}|{:?}|{}|{}",
                     rule.id,
                     rule.executable,
                     rule.verdict,
-                    rule.port.unwrap_or(0)
+                    rule.port.unwrap_or(0),
+                    if rule.enabled { "enabled" } else { "disabled" }
                 )
             })
             .collect::<Vec<_>>()
@@ -554,6 +575,7 @@ fn persist_answered_rule(
             RuleScope::Session => Scope::Session,
             RuleScope::Permanent => Scope::Permanent,
         },
+        enabled: true,
     };
     if rules.insert(rule).is_err() {
         return Err("invalid_rule");
@@ -580,7 +602,27 @@ fn mutate(shared: &Shared, stream: &UnixStream, action: Mutate) -> Response {
             if shared.store.save(&rules).is_err() {
                 return Response::Error("persistence_failed");
             }
+            drop(rules);
             debug!(id, "rule deleted");
+            audit_mutate(shared, format!("rule-delete id={id}"));
+            Response::Pong
+        }
+        Mutate::Enable { id } | Mutate::Disable { id } => {
+            let enabled = matches!(action, Mutate::Enable { .. });
+            if !rules.set_enabled(id, enabled) {
+                return Response::Error("rule_not_found");
+            }
+            if shared.store.save(&rules).is_err() {
+                return Response::Error("persistence_failed");
+            }
+            drop(rules);
+            if enabled {
+                debug!(id, "rule enabled");
+                audit_mutate(shared, format!("rule-enable id={id}"));
+            } else {
+                debug!(id, "rule disabled");
+                audit_mutate(shared, format!("rule-disable id={id}"));
+            }
             Response::Pong
         }
         Mutate::Add {
@@ -589,7 +631,7 @@ fn mutate(shared: &Shared, stream: &UnixStream, action: Mutate) -> Response {
             verdict,
             port,
         } => {
-            let verdict = match verdict.as_str() {
+            let verdict_parsed = match verdict.as_str() {
                 "allow" => Verdict::Allow,
                 "deny" => Verdict::Deny,
                 "prompt" => Verdict::Prompt,
@@ -597,18 +639,26 @@ fn mutate(shared: &Shared, stream: &UnixStream, action: Mutate) -> Response {
             };
             let rule = Rule {
                 id,
-                executable,
+                executable: executable.clone(),
                 protocol: Some(Protocol::Tcp),
                 direction: Some(Direction::Outbound),
                 address: None,
                 hostname: None,
                 port: Some(port),
-                verdict,
+                verdict: verdict_parsed,
                 scope: Scope::Permanent,
+                enabled: true,
             };
             match rules.insert(rule) {
                 Ok(()) if shared.store.save(&rules).is_ok() => {
+                    drop(rules);
                     debug!(id, "rule added");
+                    audit_mutate(
+                        shared,
+                        format!(
+                            "rule-add id={id} executable={executable} verdict={verdict} port={port}"
+                        ),
+                    );
                     Response::Pong
                 }
                 Ok(()) => Response::Error("persistence_failed"),
@@ -1047,8 +1097,28 @@ mod tests {
                 .ends_with("pong")
         );
         let listed = exchange("v1 rule-list\n", &shared);
-        assert!(listed.contains("1|/usr/bin/curl|Allow|443"));
-        assert!(listed.contains("2|/usr/bin/curl|Prompt|80"));
+        assert!(listed.contains("1|/usr/bin/curl|Allow|443|enabled"));
+        assert!(listed.contains("2|/usr/bin/curl|Prompt|80|enabled"));
+        assert!(
+            exchange("v1 rule-disable 2\n", &shared)
+                .trim()
+                .ends_with("pong")
+        );
+        let listed = exchange("v1 rule-list\n", &shared);
+        assert!(listed.contains("2|/usr/bin/curl|Prompt|80|disabled"));
+        assert!(
+            exchange("v1 rule-enable 2\n", &shared)
+                .trim()
+                .ends_with("pong")
+        );
+        assert_eq!(
+            error_code(&exchange("v1 rule-disable 99\n", &shared)),
+            "rule_not_found"
+        );
+        let audit = exchange("v1 audit-tail 20\n", &shared);
+        assert!(audit.contains("rule-add id=1"));
+        assert!(audit.contains("rule-disable id=2"));
+        assert!(audit.contains("rule-enable id=2"));
         assert_eq!(
             error_code(&exchange("v1 rule-add 1 /usr/bin/curl deny 80\n", &shared)),
             "invalid_rule"
@@ -1072,6 +1142,14 @@ mod tests {
         let stream = stream_without_peer_creds();
         assert_eq!(
             dispatch(Request::RuleDelete { id: 1 }, &shared, &stream),
+            Response::Error("unauthorized")
+        );
+        assert_eq!(
+            dispatch(Request::RuleEnable { id: 1 }, &shared, &stream),
+            Response::Error("unauthorized")
+        );
+        assert_eq!(
+            dispatch(Request::RuleDisable { id: 1 }, &shared, &stream),
             Response::Error("unauthorized")
         );
         assert_eq!(
@@ -1133,6 +1211,7 @@ mod tests {
                 port: Some(443),
                 verdict: Verdict::Allow,
                 scope: Scope::Permanent,
+                enabled: true,
             })
             .expect("seed rule");
         assert_eq!(
@@ -1414,6 +1493,7 @@ mod tests {
                     port: Some(443),
                     verdict: Verdict::Allow,
                     scope: Scope::Permanent,
+                    enabled: true,
                 })
                 .expect("rule");
         }
@@ -1656,6 +1736,9 @@ mod tests {
         assert_eq!(shared.enforcement(), "paused");
         assert_eq!(dispatch(Request::Resume, &shared, &a), Response::Pong);
         assert_eq!(shared.enforcement(), "nfqueue");
+        let audit = exchange("v1 audit-tail 10\n", &shared);
+        assert!(audit.contains("pause"));
+        assert!(audit.contains("resume"));
         let stream = stream_without_peer_creds();
         assert_eq!(
             dispatch(Request::Pause, &shared, &stream),
@@ -1699,6 +1782,14 @@ mod tests {
         );
         assert_eq!(
             error_code(&exchange("v1 rule-add 1 /bin/x allow 1\n", &shared)),
+            "lock_poisoned"
+        );
+        assert_eq!(
+            error_code(&exchange("v1 rule-enable 1\n", &shared)),
+            "lock_poisoned"
+        );
+        assert_eq!(
+            error_code(&exchange("v1 rule-disable 1\n", &shared)),
             "lock_poisoned"
         );
         let (shared, audit_path, rules_path) = test_shared("prompts-lock");
