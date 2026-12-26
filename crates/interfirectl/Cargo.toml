@@ -6,9 +6,16 @@ license.workspace = true
 rust-version.workspace = true
 description = "One-shot InterFire CLI over the daemon Unix socket"
 
+[lib]
+name = "interfirectl"
+path = "src/lib.rs"
+
 [[bin]]
 name = "interfirectl"
 path = "src/main.rs"
 
 [dependencies]
 interfire-proto = { path = "../interfire-proto" }
+
+[dev-dependencies]
+serde_json = { workspace = true }

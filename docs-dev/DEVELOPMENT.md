@@ -40,6 +40,9 @@ make run-daemon     # interfired smoke (--no-ebpf --no-nfqueue, SOCKET=/tmp/inte
 make run-ui         # interfire-ui against SOCKET (GPU first)
 make run-tui        # interfire-tui against SOCKET
 make run-ctl        # interfirectl ping against SOCKET
+# JSON / MCP smoke (same SOCKET):
+#   cargo run -p interfirectl -- --socket=$SOCKET --json status
+#   cargo run -p interfire-mcp -- --socket=$SOCKET
 make memcheck       # idle interfired VmRSS vs < 40 MiB (non-root)
 make memcheck-ui    # release UI RSS gates (needs DISPLAY or xvfb-run)
 make profile-ui     # optional hotpath-alloc report for interfire-ui

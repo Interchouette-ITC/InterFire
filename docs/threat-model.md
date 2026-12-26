@@ -13,6 +13,9 @@
   mutation. Session operators must be in group `interfire`; the IPC directory and
   socket are `root:interfire` (`0750` / `0660`). Durable state under
   `/etc/interfire` and `/var/lib/interfire` stays root-owned.
+- `interfire-mcp` is an unprivileged client of that socket. Mutating MCP tools
+  require `confirm=true` and are written to the daemon audit log; they do not
+  bypass peer-credential checks.
 - Kernel event data identifies a PID, but `/proc` enrichment is raced and must
   include a process start-time identity to defend against PID reuse.
 - DNS supplies display and rule metadata; the actual address and port remain
