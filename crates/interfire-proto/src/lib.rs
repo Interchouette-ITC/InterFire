@@ -1317,6 +1317,10 @@ mod tests {
         );
         assert_eq!(RuleRow::parse_frame("v1 rules\n"), Ok(vec![]));
         assert_eq!(
+            RuleRow::parse_frame("v1 rules 1|/bin/curl|Allow|443|maybe\n"),
+            Err(ProtocolError::Malformed)
+        );
+        assert_eq!(
             RuleRow::parse_frame("v1 rules 1|/bin/curl|Allow|443|disabled\n"),
             Ok(vec![RuleRow {
                 id: 1,
@@ -1335,6 +1339,20 @@ mod tests {
             }])
         );
         assert_eq!(DnsRow::parse_frame("v1 dns\n"), Ok(vec![]));
+        assert_eq!(
+            DnsRow::parse_frame("v1 dns |203.0.113.1|30\n"),
+            Err(ProtocolError::Malformed)
+        );
+        assert_eq!(
+            DnsRow::parse_frame("v2 dns\n"),
+            Err(ProtocolError::UnsupportedVersion)
+        );
+        assert_eq!(DnsRow::parse_frame("dns\n"), Err(ProtocolError::Malformed));
+        assert_eq!(
+            DnsRow::parse_frame("v1 hosts\n"),
+            Err(ProtocolError::Malformed)
+        );
+        assert_eq!(AuditTailRecord::parse_frame("v1 audit-tail\n"), Ok(vec![]));
         assert_eq!(
             AuditTailRecord::parse_frame("v1 audit-tail 1|allow curl,2|deny,with comma\n"),
             Ok(vec![
@@ -1565,6 +1583,10 @@ mod tests {
             Ok(Request::RuleDisable { id: 9 })
         );
         assert_eq!(
+            Request::parse("v1 rule-enable 9 extra\n"),
+            Err(ProtocolError::Malformed)
+        );
+        assert_eq!(
             Request::parse("v1 rule-add bad\n"),
             Err(ProtocolError::Malformed)
         );
@@ -1595,6 +1617,10 @@ mod tests {
         assert_eq!(
             NetworkTableState::parse("installed").unwrap(),
             NetworkTableState::Installed
+        );
+        assert_eq!(
+            NetworkTableState::parse("incomplete").unwrap(),
+            NetworkTableState::Incomplete
         );
         assert_eq!(
             NetworkTableState::parse("broken"),

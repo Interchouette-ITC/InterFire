@@ -229,6 +229,10 @@ mod tests {
         values.iter().map(|value| (*value).to_owned()).collect()
     }
 
+    fn req(values: &[&str]) -> String {
+        parse_invocation(args(values)).expect("command").request
+    }
+
     #[test]
     fn parses_json_flag_and_read_commands() {
         let parsed = parse_invocation(args(&["--json", "status"])).expect("status");
@@ -272,6 +276,110 @@ mod tests {
             "rule-disable 3"
         );
         assert!(parse_invocation(args(&["nope"])).is_none());
+    }
+
+    #[test]
+    fn parses_remaining_commands_and_rejects_bad_traffic() {
+        assert_eq!(req(&[]), "status");
+        assert_eq!(req(&["ping"]), "ping");
+        assert_eq!(req(&["pause"]), "pause");
+        assert_eq!(req(&["resume"]), "resume");
+        assert_eq!(req(&["stats", "hosts"]), "stats-hosts");
+        assert_eq!(req(&["traffic", "status"]), "status");
+        assert_eq!(
+            req(&["traffic", "block", "--scope=machine", "--direction=all"]),
+            "traffic-block scope=machine direction=all"
+        );
+        assert_eq!(
+            req(&["traffic", "unblock", "--scope=user"]),
+            "traffic-unblock scope=user"
+        );
+        assert!(parse_invocation(args(&["traffic", "block", "--scope=nope"])).is_none());
+        assert!(parse_invocation(args(&["traffic", "wave"])).is_none());
+        assert_eq!(
+            req(&["rules", "add", "1", "/bin/curl", "allow", "443"]),
+            "rule-add 1 /bin/curl allow 443"
+        );
+        assert_eq!(req(&["rules", "delete", "1"]), "rule-delete 1");
+        assert_eq!(req(&["rules", "enable", "1"]), "rule-enable 1");
+        assert_eq!(req(&["prompts", "list"]), "prompt-list");
+        assert_eq!(
+            req(&["prompts", "answer", "1", "allow", "once"]),
+            "prompt-answer 1 allow once"
+        );
+        assert_eq!(req(&["dns", "list"]), "dns-list");
+        assert_eq!(
+            req(&["dns", "note", "example.test", "203.0.113.1"]),
+            "dns-note example.test 203.0.113.1"
+        );
+        assert_eq!(
+            req(&["dns", "note", "example.test", "203.0.113.1", "30"]),
+            "dns-note example.test 203.0.113.1 30"
+        );
+        assert_eq!(req(&["audit", "tail"]), "audit-tail");
+        assert_eq!(req(&["audit", "subscribe", "ui"]), "audit-subscribe ui");
+        assert_eq!(
+            req(&["audit", "subscribe", "ui", "since=3"]),
+            "audit-subscribe ui since=3"
+        );
+        assert_eq!(req(&["network", "install"]), "network-install");
+        assert_eq!(req(&["network", "remove"]), "network-remove");
+        let parsed = parse_invocation(args(&["--socket=/tmp/x.sock", "status"])).unwrap();
+        assert_eq!(parsed.socket, "/tmp/x.sock");
+    }
+
+    #[test]
+    fn run_prints_text_and_json_and_rejects_bad_commands() {
+        assert!(run(args(&["nope"])).is_err());
+
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let socket = std::env::temp_dir().join(format!("interfirectl-run-{stamp}.sock"));
+        let _ = std::fs::remove_file(&socket);
+        let listener = UnixListener::bind(&socket).unwrap();
+        let server = thread::spawn(move || {
+            for _ in 0..2 {
+                let (stream, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut request = String::new();
+                reader.read_line(&mut request).unwrap();
+                let mut stream = stream;
+                stream.write_all(b"v1 pong\n").unwrap();
+            }
+        });
+        run(args(&[&format!("--socket={}", socket.display()), "ping"])).unwrap();
+        run(args(&[
+            &format!("--socket={}", socket.display()),
+            "--json",
+            "ping",
+        ]))
+        .unwrap();
+        server.join().unwrap();
+        let _ = std::fs::remove_file(&socket);
+
+        let bad = std::env::temp_dir().join(format!("interfirectl-bad-{stamp}.sock"));
+        let _ = std::fs::remove_file(&bad);
+        let listener = UnixListener::bind(&bad).unwrap();
+        let server = thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut request = String::new();
+            reader.read_line(&mut request).unwrap();
+            let mut stream = stream;
+            stream.write_all(b"v1 not-pong\n").unwrap();
+        });
+        assert!(
+            run(args(&[
+                &format!("--socket={}", bad.display()),
+                "--json",
+                "ping",
+            ]))
+            .is_err()
+        );
+        server.join().unwrap();
+        let _ = std::fs::remove_file(bad);
     }
 
     #[test]

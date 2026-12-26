@@ -1218,6 +1218,27 @@ mod tests {
             error_code(&exchange("v1 rule-delete 3\n", &shared)),
             "persistence_failed"
         );
+        shared
+            .rules
+            .lock()
+            .expect("rules")
+            .insert(Rule {
+                id: 4,
+                executable: "/usr/bin/curl".into(),
+                protocol: Some(Protocol::Tcp),
+                direction: Some(Direction::Outbound),
+                address: None,
+                hostname: None,
+                port: Some(443),
+                verdict: Verdict::Allow,
+                scope: Scope::Permanent,
+                enabled: true,
+            })
+            .expect("seed enable rule");
+        assert_eq!(
+            error_code(&exchange("v1 rule-disable 4\n", &shared)),
+            "persistence_failed"
+        );
         let _ = fs::remove_file(audit_path);
         let _ = fs::remove_file(blocker);
     }
@@ -1739,6 +1760,8 @@ mod tests {
         let audit = exchange("v1 audit-tail 10\n", &shared);
         assert!(audit.contains("pause"));
         assert!(audit.contains("resume"));
+        poison(&shared, PoisonTarget::Audit);
+        assert_eq!(dispatch(Request::Pause, &shared, &a), Response::Pong);
         let stream = stream_without_peer_creds();
         assert_eq!(
             dispatch(Request::Pause, &shared, &stream),

@@ -243,3 +243,153 @@ impl ServerHandler for InterFireMcp {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::UnixListener;
+    use std::thread;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn structured(result: rmcp::model::CallToolResult) -> serde_json::Value {
+        result.structured_content.expect("structured content")
+    }
+
+    fn spawn_mock(expected: usize) -> (std::path::PathBuf, thread::JoinHandle<()>) {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let socket = std::env::temp_dir().join(format!("interfire-mcp-server-{stamp}.sock"));
+        let _ = std::fs::remove_file(&socket);
+        let listener = UnixListener::bind(&socket).unwrap();
+        let handle = thread::spawn(move || {
+            for _ in 0..expected {
+                let (stream, _) = listener.accept().expect("accept");
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut request = String::new();
+                let _ = reader.read_line(&mut request);
+                let reply = mock_reply(request.trim());
+                let mut stream = stream;
+                let _ = stream.write_all(reply.as_bytes());
+            }
+        });
+        (socket, handle)
+    }
+
+    fn mock_reply(request: &str) -> &'static str {
+        match request {
+            "v1 ping" => "v1 pong\n",
+            "v1 status" => {
+                "v1 status enforcement=none observation=degraded traffic=open traffic_machine=open traffic_user=open traffic_effective=open ipc_version=1 pid=1 rss_kib=1 cpu_jiffies=1\n"
+            }
+            "v1 rule-list" => "v1 rules\n",
+            "v1 prompt-list" => "v1 prompts\n",
+            "v1 process-list" => "v1 processes\n",
+            "v1 network-status" => {
+                "v1 network table=interfire queue=4242 state=missing rule=none\n"
+            }
+            "v1 stats-summary" => {
+                "v1 stats-summary connections=0 denied=0 uptime_secs=0 rules=0 version=0.1.0 git=test\n"
+            }
+            request if request.starts_with("v1 audit-tail") => "v1 audit-tail\n",
+            _ => "v1 pong\n",
+        }
+    }
+
+    #[tokio::test]
+    async fn read_tool_methods_round_trip_against_mock_daemon() {
+        let (socket, server_thread) = spawn_mock(8);
+        let server = InterFireMcp::new(socket.to_str().unwrap());
+        assert_eq!(
+            structured(
+                server
+                    .ping_tool(Parameters(EmptyInput::default()))
+                    .await
+                    .unwrap()
+            )["data"]["pong"],
+            true
+        );
+        assert_eq!(
+            structured(
+                server
+                    .status_tool(Parameters(EmptyInput::default()))
+                    .await
+                    .unwrap()
+            )["command"],
+            "status"
+        );
+        let _ = server
+            .list_rules_tool(Parameters(EmptyInput::default()))
+            .await
+            .unwrap();
+        let _ = server
+            .recent_events_tool(Parameters(EventsInput { limit: 5 }))
+            .await
+            .unwrap();
+        let _ = server
+            .network_status_tool(Parameters(EmptyInput::default()))
+            .await
+            .unwrap();
+        let _ = server
+            .list_prompts_tool(Parameters(EmptyInput::default()))
+            .await
+            .unwrap();
+        let _ = server
+            .list_processes_tool(Parameters(EmptyInput::default()))
+            .await
+            .unwrap();
+        let _ = server
+            .stats_summary_tool(Parameters(EmptyInput::default()))
+            .await
+            .unwrap();
+        let _ = server_thread.join();
+        let _ = std::fs::remove_file(socket);
+    }
+
+    #[tokio::test]
+    async fn mutating_tool_methods_round_trip_against_mock_daemon() {
+        let (socket, server_thread) = spawn_mock(6);
+        let server = InterFireMcp::new(socket.to_str().unwrap());
+        let _ = server
+            .add_rule_tool(Parameters(AddRuleInput {
+                confirm: true,
+                id: 1,
+                executable: "/usr/bin/curl".into(),
+                verdict: "allow".into(),
+                port: 443,
+            }))
+            .await
+            .unwrap();
+        let confirm = ConfirmId {
+            confirm: true,
+            id: 1,
+        };
+        let _ = server.remove_rule_tool(Parameters(confirm)).await.unwrap();
+        let _ = server
+            .enable_rule_tool(Parameters(ConfirmId {
+                confirm: true,
+                id: 1,
+            }))
+            .await
+            .unwrap();
+        let _ = server
+            .disable_rule_tool(Parameters(ConfirmId {
+                confirm: true,
+                id: 1,
+            }))
+            .await
+            .unwrap();
+        let _ = server
+            .pause_tool(Parameters(ConfirmOnly { confirm: true }))
+            .await
+            .unwrap();
+        let _ = server
+            .resume_tool(Parameters(ConfirmOnly { confirm: true }))
+            .await
+            .unwrap();
+        let _ = server_thread.join();
+        let _ = std::fs::remove_file(socket);
+    }
+}

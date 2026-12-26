@@ -92,22 +92,26 @@ fn serialize(value: &Value) -> Result<String, JsonEncodeError> {
 fn response_data(command: &str, frame: &str) -> Result<Value, JsonEncodeError> {
     match command {
         "ping" => pong_or(frame, json!({ "pong": true })),
-        "status" => Ok(serde_json::to_value(DaemonStatus::parse(frame)?)
-            .map_err(|_| JsonEncodeError::Serialize)?),
-        "rules.list" => rows(RuleRow::parse_frame(frame)?),
-        "prompts.list" => rows(PromptRow::parse_frame(frame)?),
-        "dns.list" => rows(DnsRow::parse_frame(frame)?),
-        "audit.tail" => rows(AuditTailRecord::parse_frame(frame)?),
-        "processes" => rows(ProcessRow::parse_frame(frame)?),
-        "network.status" => Ok(serde_json::to_value(NetworkStatus::parse(frame)?)
-            .map_err(|_| JsonEncodeError::Serialize)?),
-        "stats.summary" => Ok(serde_json::to_value(StatsSummary::parse(frame)?)
-            .map_err(|_| JsonEncodeError::Serialize)?),
-        "stats.hosts" => rows(StatsRow::parse_frame(frame, "stats-hosts")?),
-        "stats.procs" => rows(StatsRow::parse_frame(frame, "stats-procs")?),
-        "stats.addrs" => rows(StatsRow::parse_frame(frame, "stats-addrs")?),
-        "stats.ports" => rows(StatsRow::parse_frame(frame, "stats-ports")?),
-        "stats.users" => rows(StatsRow::parse_frame(frame, "stats-users")?),
+        "status" => {
+            Ok(serde_json::to_value(DaemonStatus::parse(frame)?).expect("status serializes"))
+        }
+        "rules.list" => Ok(rows(RuleRow::parse_frame(frame)?)),
+        "prompts.list" => Ok(rows(PromptRow::parse_frame(frame)?)),
+        "dns.list" => Ok(rows(DnsRow::parse_frame(frame)?)),
+        "audit.tail" => Ok(rows(AuditTailRecord::parse_frame(frame)?)),
+        "processes" => Ok(rows(ProcessRow::parse_frame(frame)?)),
+        "network.status" => {
+            Ok(serde_json::to_value(NetworkStatus::parse(frame)?)
+                .expect("network status serializes"))
+        }
+        "stats.summary" => Ok(
+            serde_json::to_value(StatsSummary::parse(frame)?).expect("stats summary serializes")
+        ),
+        "stats.hosts" => Ok(rows(StatsRow::parse_frame(frame, "stats-hosts")?)),
+        "stats.procs" => Ok(rows(StatsRow::parse_frame(frame, "stats-procs")?)),
+        "stats.addrs" => Ok(rows(StatsRow::parse_frame(frame, "stats-addrs")?)),
+        "stats.ports" => Ok(rows(StatsRow::parse_frame(frame, "stats-ports")?)),
+        "stats.users" => Ok(rows(StatsRow::parse_frame(frame, "stats-users")?)),
         "audit.subscribe" => subscribed(frame),
         "rules.add" | "rules.delete" | "rules.enable" | "rules.disable" | "prompts.answer"
         | "dns.note" | "pause" | "resume" | "network.install" | "network.remove"
@@ -116,8 +120,8 @@ fn response_data(command: &str, frame: &str) -> Result<Value, JsonEncodeError> {
     }
 }
 
-fn rows<T: Serialize>(value: Vec<T>) -> Result<Value, JsonEncodeError> {
-    serde_json::to_value(value).map_err(|_| JsonEncodeError::Serialize)
+fn rows<T: Serialize>(value: Vec<T>) -> Value {
+    serde_json::to_value(value).expect("rows serialize")
 }
 
 fn pong_or(frame: &str, data: Value) -> Result<Value, JsonEncodeError> {

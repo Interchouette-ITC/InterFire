@@ -36,3 +36,19 @@ pub fn frame_data(command: &str, frame: &str) -> Result<Value, String> {
     let value: Value = serde_json::from_str(&encoded).map_err(|error| error.to_string())?;
     Ok(value.get("data").cloned().unwrap_or(Value::Null))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frame_data_reports_daemon_and_parse_errors() {
+        assert_eq!(
+            frame_data("status", "v1 error unauthorized\n").unwrap_err(),
+            "unauthorized"
+        );
+        assert!(frame_data("status", "not-a-frame\n").is_err());
+        let data = frame_data("ping", "v1 pong\n").unwrap();
+        assert_eq!(data["pong"], true);
+    }
+}

@@ -42,7 +42,9 @@ fn spawn_mock(socket: &Path, expected: usize) -> thread::JoinHandle<()> {
 fn mock_reply(request: &str) -> String {
     match request {
         "v1 ping" => "v1 pong\n".into(),
-        "v1 status" => "v1 status enforcement=none observation=degraded traffic=open traffic_machine=open traffic_user=open traffic_effective=open ipc_version=1 pid=9 rss_kib=10 cpu_jiffies=1\n".into(),
+        "v1 status" => {
+            "v1 status enforcement=none observation=degraded traffic=open traffic_machine=open traffic_user=open traffic_effective=open ipc_version=1 pid=9 rss_kib=10 cpu_jiffies=1\n".into()
+        }
         "v1 rule-list" => "v1 rules 1|/usr/bin/curl|Allow|443|enabled\n".into(),
         "v1 prompt-list" => "v1 prompts\n".into(),
         "v1 process-list" => "v1 processes\n".into(),
@@ -149,6 +151,57 @@ fn mutating_tools_require_confirm_and_succeed_when_confirmed() {
 
     let _ = server.join();
     let _ = std::fs::remove_file(socket);
+}
+
+#[test]
+fn tool_errors_cover_unreachable_daemon_and_invalid_input() {
+    let missing = structured(tools::status("/tmp/interfire-mcp-missing.sock"));
+    assert_eq!(missing["errors"][0]["error_code"], "daemon_unreachable");
+
+    let invalid = structured(tools::add_rule("/unused", true, 1, "", "allow", 443));
+    assert_eq!(invalid["errors"][0]["error_code"], "invalid_rule");
+    let spaced = structured(tools::add_rule(
+        "/unused",
+        true,
+        1,
+        "/usr/bin/curl -v",
+        "allow",
+        443,
+    ));
+    assert_eq!(spaced["errors"][0]["error_code"], "invalid_rule");
+
+    let socket = std::env::temp_dir().join(format!("interfire-mcp-error-{}.sock", stamp()));
+    let _ = std::fs::remove_file(&socket);
+    let listener = UnixListener::bind(&socket).unwrap();
+    let server = thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        let mut request = String::new();
+        reader.read_line(&mut request).unwrap();
+        let mut stream = stream;
+        stream.write_all(b"v1 error unauthorized\n").unwrap();
+    });
+    let rejected = structured(tools::status(socket.to_str().unwrap()));
+    assert_eq!(rejected["errors"][0]["error_code"], "unauthorized");
+    let _ = server.join();
+    let _ = std::fs::remove_file(&socket);
+
+    assert_eq!(
+        structured(tools::remove_rule("/unused", false, 1))["errors"][0]["error_code"],
+        "confirm_required"
+    );
+    assert_eq!(
+        structured(tools::enable_rule("/unused", false, 1))["errors"][0]["error_code"],
+        "confirm_required"
+    );
+    assert_eq!(
+        structured(tools::disable_rule("/unused", false, 1))["errors"][0]["error_code"],
+        "confirm_required"
+    );
+    assert_eq!(
+        structured(tools::resume("/unused", false))["errors"][0]["error_code"],
+        "confirm_required"
+    );
 }
 
 #[test]
