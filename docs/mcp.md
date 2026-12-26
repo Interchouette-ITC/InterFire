@@ -98,5 +98,4 @@ Successful tool results use:
 cargo test -p interfire-mcp
 ```
 
-Tests use a mock Unix-socket daemon and, when `interfired` is built, an
-unprivileged live daemon (`--no-ebpf --no-nfqueue`). No root is required.
+Tests use a mock Unix-socket daemon. No root is required.

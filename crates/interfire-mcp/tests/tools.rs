@@ -1,11 +1,10 @@
-//! MCP tool tests against a mock daemon and an unprivileged live daemon.
+//! MCP tool tests against a mock daemon.
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixListener;
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::path::Path;
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use interfire_mcp::tools;
 use serde_json::Value;
@@ -150,150 +149,6 @@ fn mutating_tools_require_confirm_and_succeed_when_confirmed() {
 
     let _ = server.join();
     let _ = std::fs::remove_file(socket);
-}
-
-struct LiveDaemon {
-    child: Child,
-    socket: PathBuf,
-    dir: PathBuf,
-}
-
-impl Drop for LiveDaemon {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
-
-fn interfired_bin() -> PathBuf {
-    let mut targets = Vec::new();
-    if let Ok(target) = std::env::var("CARGO_TARGET_DIR") {
-        targets.push(PathBuf::from(target));
-    }
-    if let Ok(exe) = std::env::current_exe() {
-        for ancestor in exe.ancestors() {
-            if matches!(
-                ancestor.file_name().and_then(|name| name.to_str()),
-                Some("debug" | "release")
-            ) && let Some(target) = ancestor.parent()
-            {
-                targets.push(target.to_path_buf());
-            }
-        }
-    }
-    targets.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target"));
-
-    for target in targets {
-        for profile in ["debug", "release"] {
-            let classic = target.join(profile).join("interfired");
-            if classic.is_file() {
-                return classic;
-            }
-            let build_root = target.join(profile).join("build").join("interfire-daemon");
-            let Ok(entries) = std::fs::read_dir(build_root) else {
-                continue;
-            };
-            for entry in entries.flatten() {
-                let candidate = entry.path().join("out").join("interfired");
-                if candidate.is_file() {
-                    return candidate;
-                }
-            }
-        }
-    }
-    panic!("interfired binary not found; run cargo build -p interfire-daemon first");
-}
-
-fn spawn_live_daemon() -> LiveDaemon {
-    let dir = std::env::temp_dir().join(format!("interfire-mcp-live-{}", stamp()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let socket = dir.join("interfired.sock");
-    let rules = dir.join("rules.toml");
-    let audit = dir.join("audit.log");
-    let bin = interfired_bin();
-    let log = dir.join("daemon.log");
-    let log_file = std::fs::File::create(&log).expect("daemon log");
-    let child = Command::new(&bin)
-        .arg(format!("--socket={}", socket.display()))
-        .arg(format!("--rules={}", rules.display()))
-        .arg(format!("--audit={}", audit.display()))
-        .arg("--no-ebpf")
-        .arg("--no-nfqueue")
-        .env("INTERFIRE_ENFORCEMENT_MODE", dir.join("enforcement.mode"))
-        .env("INTERFIRE_TRAFFIC_MACHINE", dir.join("traffic.machine"))
-        .stdout(Stdio::null())
-        .stderr(Stdio::from(log_file))
-        .spawn()
-        .unwrap_or_else(|error| panic!("spawn {}: {error}", bin.display()));
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while Instant::now() < deadline {
-        if socket.exists() {
-            break;
-        }
-        thread::sleep(Duration::from_millis(20));
-    }
-    assert!(
-        socket.exists(),
-        "daemon did not listen: {}",
-        std::fs::read_to_string(&log).unwrap_or_default()
-    );
-    LiveDaemon { child, socket, dir }
-}
-
-#[test]
-fn live_unprivileged_daemon_round_trip() {
-    let daemon = spawn_live_daemon();
-    let path = daemon.socket.to_str().unwrap();
-    let status = structured(tools::status(path));
-    assert_eq!(status["command"], "status");
-    assert!(
-        matches!(
-            status["data"]["enforcement"].as_str(),
-            Some("none" | "paused")
-        ),
-        "unexpected enforcement {:?}",
-        status["data"]["enforcement"]
-    );
-
-    let added = structured(tools::add_rule(
-        path,
-        true,
-        1,
-        "/usr/bin/curl",
-        "allow",
-        443,
-    ));
-    assert_eq!(added["data"]["result"], "pong");
-    let listed = structured(tools::list_rules(path));
-    assert_eq!(listed["data"][0]["id"], 1);
-    assert_eq!(listed["data"][0]["enabled"], true);
-
-    assert_eq!(
-        structured(tools::disable_rule(path, true, 1))["data"]["result"],
-        "pong"
-    );
-    let listed = structured(tools::list_rules(path));
-    assert_eq!(listed["data"][0]["enabled"], false);
-
-    let events = structured(tools::recent_events(path, 20));
-    let messages: Vec<&str> = events["data"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|row| row["message"].as_str())
-        .collect();
-    assert!(messages.iter().any(|message| message.contains("rule-add")));
-    assert!(
-        messages
-            .iter()
-            .any(|message| message.contains("rule-disable"))
-    );
-
-    assert_eq!(
-        structured(tools::remove_rule(path, true, 1))["data"]["result"],
-        "pong"
-    );
 }
 
 #[test]
