@@ -202,7 +202,7 @@ fn interfired_bin() -> PathBuf {
             }
         }
     }
-    panic!("interfired binary not found; cargo test --workspace should build it");
+    panic!("interfired binary not found; run cargo build -p interfire-daemon first");
 }
 
 fn spawn_live_daemon() -> LiveDaemon {

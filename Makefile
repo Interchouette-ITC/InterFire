@@ -63,12 +63,14 @@ lint: fmt
 	$(CARGO) clippy -p interfire-ui --all-targets -- $(CLIPPY_FLAGS)
 
 test:
+	$(CARGO) build -p interfire-daemon
 	$(CARGO) test --workspace --exclude interfire-ui
 
 ## Requires `cargo install cargo-llvm-cov` + llvm-tools-preview. Writes coverage/lcov.info.
 ## Exclude interfire-ui: GPUI needs system fontconfig/xkb; covered by `make ui-test` in CI.
 coverage:
 	mkdir -p coverage
+	CARGO_TARGET_DIR="$(CURDIR)/target/llvm-cov-target" $(CARGO) build -p interfire-daemon --locked
 	RUSTUP_TOOLCHAIN=stable $(CARGO) llvm-cov --workspace --locked --exclude interfire-ui --lcov \
 		--ignore-filename-regex '$(COVERAGE_IGNORE)' \
 		--output-path coverage/lcov.info
