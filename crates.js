@@ -1,2 +1,2 @@
-window.ALL_CRATES = [{"c":"interfire_ebpf"},{"c":"interfire_proto"},{"c":"interfire_rules"},{"c":"interfire_tui"},{"c":"interfirectl"},{"c":"interfired"}];
-//{"start":21,"fragment_lengths":[22,24,24,22,21,19]}
+window.ALL_CRATES = [{"c":"interfire_ebpf"},{"c":"interfire_mcp"},{"c":"interfire_proto"},{"c":"interfire_rules"},{"c":"interfire_tui"},{"c":"interfirectl"},{"c":"interfired"}];
+//{"start":21,"fragment_lengths":[22,22,24,24,22,21,19]}

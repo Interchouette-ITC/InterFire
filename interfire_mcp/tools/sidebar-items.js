@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["add_rule","disable_rule","enable_rule","list_processes","list_prompts","list_rules","network_status","pause","ping","recent_events","remove_rule","resume","stats_summary","status","tool_error","tool_ok"]};

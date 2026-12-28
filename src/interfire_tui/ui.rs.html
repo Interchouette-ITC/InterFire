@@ -411,124 +411,125 @@
 <a href=#411 id=411 data-nosnippet>411</a>            executable: <span class="string">"/bin/curl"</span>.into(),
 <a href=#412 id=412 data-nosnippet>412</a>            verdict: <span class="string">"allow"</span>.into(),
 <a href=#413 id=413 data-nosnippet>413</a>            port: <span class="number">443</span>,
-<a href=#414 id=414 data-nosnippet>414</a>        }];
-<a href=#415 id=415 data-nosnippet>415</a>        app.prompts = <span class="macro">vec!</span>[PromptRow {
-<a href=#416 id=416 data-nosnippet>416</a>            id: <span class="number">2</span>,
-<a href=#417 id=417 data-nosnippet>417</a>            executable: <span class="string">"/bin/curl"</span>.into(),
-<a href=#418 id=418 data-nosnippet>418</a>            destination: <span class="string">"203.0.113.1"</span>.into(),
-<a href=#419 id=419 data-nosnippet>419</a>            port: <span class="number">443</span>,
-<a href=#420 id=420 data-nosnippet>420</a>            protocol: <span class="string">"tcp"</span>.into(),
-<a href=#421 id=421 data-nosnippet>421</a>            remaining_secs: <span class="number">30</span>,
-<a href=#422 id=422 data-nosnippet>422</a>        }];
-<a href=#423 id=423 data-nosnippet>423</a>        app.processes = <span class="macro">vec!</span>[ProcessRow {
-<a href=#424 id=424 data-nosnippet>424</a>            pid: <span class="number">100</span>,
-<a href=#425 id=425 data-nosnippet>425</a>            start_ticks: <span class="number">50</span>,
-<a href=#426 id=426 data-nosnippet>426</a>            uid: <span class="number">1000</span>,
-<a href=#427 id=427 data-nosnippet>427</a>            executable: <span class="string">"/bin/curl"</span>.into(),
-<a href=#428 id=428 data-nosnippet>428</a>            cmdline: <span class="string">"curl -s"</span>.into(),
-<a href=#429 id=429 data-nosnippet>429</a>            verdict: <span class="string">"allow"</span>.into(),
-<a href=#430 id=430 data-nosnippet>430</a>            ports: <span class="string">"203.0.113.1:443/allow"</span>.into(),
-<a href=#431 id=431 data-nosnippet>431</a>        }];
-<a href=#432 id=432 data-nosnippet>432</a>        <span class="kw">for </span>sequence <span class="kw">in </span><span class="number">1</span>..=<span class="number">25 </span>{
-<a href=#433 id=433 data-nosnippet>433</a>            app.apply(<span class="kw">crate</span>::ipc::IpcEvent::Audit(AuditStreamRecord {
-<a href=#434 id=434 data-nosnippet>434</a>                sequence,
-<a href=#435 id=435 data-nosnippet>435</a>                message: <span class="macro">format!</span>(<span class="string">"audit-{sequence}"</span>),
-<a href=#436 id=436 data-nosnippet>436</a>            }));
-<a href=#437 id=437 data-nosnippet>437</a>        }
-<a href=#438 id=438 data-nosnippet>438</a>        app.status_message = <span class="prelude-val">Some</span>(<span class="string">"ready"</span>.into());
-<a href=#439 id=439 data-nosnippet>439</a>        app
-<a href=#440 id=440 data-nosnippet>440</a>    }
-<a href=#441 id=441 data-nosnippet>441</a>
-<a href=#442 id=442 data-nosnippet>442</a>    <span class="attr">#[test]
-<a href=#443 id=443 data-nosnippet>443</a>    </span><span class="kw">fn </span>draws_every_tab_in_dark_and_light_modes() {
-<a href=#444 id=444 data-nosnippet>444</a>        <span class="kw">for </span>mode <span class="kw">in </span>[Mode::Dark, Mode::Light] {
-<a href=#445 id=445 data-nosnippet>445</a>            <span class="kw">let </span><span class="kw-2">mut </span>app = sample_app(mode);
-<a href=#446 id=446 data-nosnippet>446</a>            <span class="kw">for </span>tab <span class="kw">in </span>Tab::ALL {
-<a href=#447 id=447 data-nosnippet>447</a>                app.tab = tab;
-<a href=#448 id=448 data-nosnippet>448</a>                app.pane = <span class="kw">if </span>tab.has_split() {
-<a href=#449 id=449 data-nosnippet>449</a>                    Pane::Detail
-<a href=#450 id=450 data-nosnippet>450</a>                } <span class="kw">else </span>{
-<a href=#451 id=451 data-nosnippet>451</a>                    Pane::List
-<a href=#452 id=452 data-nosnippet>452</a>                };
-<a href=#453 id=453 data-nosnippet>453</a>                draw_app(<span class="kw-2">&amp;</span>app);
-<a href=#454 id=454 data-nosnippet>454</a>            }
-<a href=#455 id=455 data-nosnippet>455</a>        }
-<a href=#456 id=456 data-nosnippet>456</a>    }
-<a href=#457 id=457 data-nosnippet>457</a>
-<a href=#458 id=458 data-nosnippet>458</a>    <span class="attr">#[test]
-<a href=#459 id=459 data-nosnippet>459</a>    </span><span class="kw">fn </span>draws_list_focus_and_log_window_titles() {
-<a href=#460 id=460 data-nosnippet>460</a>        <span class="kw">let </span><span class="kw-2">mut </span>app = sample_app(Mode::Dark);
-<a href=#461 id=461 data-nosnippet>461</a>        app.tab = Tab::Events;
-<a href=#462 id=462 data-nosnippet>462</a>        app.pane = Pane::List;
-<a href=#463 id=463 data-nosnippet>463</a>        app.list_selected = <span class="number">20</span>;
-<a href=#464 id=464 data-nosnippet>464</a>        draw_app(<span class="kw-2">&amp;</span>app);
-<a href=#465 id=465 data-nosnippet>465</a>        app.pane = Pane::Detail;
-<a href=#466 id=466 data-nosnippet>466</a>        draw_app(<span class="kw-2">&amp;</span>app);
-<a href=#467 id=467 data-nosnippet>467</a>    }
-<a href=#468 id=468 data-nosnippet>468</a>
-<a href=#469 id=469 data-nosnippet>469</a>    <span class="attr">#[test]
-<a href=#470 id=470 data-nosnippet>470</a>    </span><span class="kw">fn </span>draws_notice_add_rule_and_answer_overlays() {
-<a href=#471 id=471 data-nosnippet>471</a>        <span class="kw">let </span><span class="kw-2">mut </span>app = sample_app(Mode::Dark);
-<a href=#472 id=472 data-nosnippet>472</a>        app.overlay = Overlay::Notice(<span class="string">"test notice"</span>.into());
-<a href=#473 id=473 data-nosnippet>473</a>        draw_app(<span class="kw-2">&amp;</span>app);
-<a href=#474 id=474 data-nosnippet>474</a>
-<a href=#475 id=475 data-nosnippet>475</a>        app.overlay = Overlay::AddRule(AddRuleForm {
-<a href=#476 id=476 data-nosnippet>476</a>            id: <span class="string">"9"</span>.into(),
-<a href=#477 id=477 data-nosnippet>477</a>            executable: <span class="string">"/bin/curl"</span>.into(),
-<a href=#478 id=478 data-nosnippet>478</a>            verdict: <span class="string">"deny"</span>.into(),
-<a href=#479 id=479 data-nosnippet>479</a>            port: <span class="string">"443"</span>.into(),
-<a href=#480 id=480 data-nosnippet>480</a>            focus: AddField::Executable,
-<a href=#481 id=481 data-nosnippet>481</a>        });
-<a href=#482 id=482 data-nosnippet>482</a>        draw_app(<span class="kw-2">&amp;</span>app);
-<a href=#483 id=483 data-nosnippet>483</a>
-<a href=#484 id=484 data-nosnippet>484</a>        app.overlay = Overlay::Traffic(TrafficForm {
-<a href=#485 id=485 data-nosnippet>485</a>            scope: TrafficScopeChoice::User,
-<a href=#486 id=486 data-nosnippet>486</a>            direction: TrafficDirectionChoice::In,
-<a href=#487 id=487 data-nosnippet>487</a>            action: TrafficActionChoice::Unblock,
-<a href=#488 id=488 data-nosnippet>488</a>        });
-<a href=#489 id=489 data-nosnippet>489</a>        draw_app(<span class="kw-2">&amp;</span>app);
-<a href=#490 id=490 data-nosnippet>490</a>
-<a href=#491 id=491 data-nosnippet>491</a>        <span class="kw">for </span>(remaining, verdict) <span class="kw">in </span>[
-<a href=#492 id=492 data-nosnippet>492</a>            (<span class="number">3_u64</span>, AnswerVerdict::Allow),
-<a href=#493 id=493 data-nosnippet>493</a>            (<span class="number">10</span>, AnswerVerdict::Deny),
-<a href=#494 id=494 data-nosnippet>494</a>            (<span class="number">30</span>, AnswerVerdict::Deny),
-<a href=#495 id=495 data-nosnippet>495</a>        ] {
-<a href=#496 id=496 data-nosnippet>496</a>            app.overlay = Overlay::AnswerPrompt(AnswerPromptForm {
-<a href=#497 id=497 data-nosnippet>497</a>                prompt: PromptRow {
-<a href=#498 id=498 data-nosnippet>498</a>                    id: <span class="number">2</span>,
-<a href=#499 id=499 data-nosnippet>499</a>                    executable: <span class="string">"/bin/curl"</span>.into(),
-<a href=#500 id=500 data-nosnippet>500</a>                    destination: <span class="string">"203.0.113.1"</span>.into(),
-<a href=#501 id=501 data-nosnippet>501</a>                    port: <span class="number">443</span>,
-<a href=#502 id=502 data-nosnippet>502</a>                    protocol: <span class="string">"tcp"</span>.into(),
-<a href=#503 id=503 data-nosnippet>503</a>                    remaining_secs: remaining,
-<a href=#504 id=504 data-nosnippet>504</a>                },
-<a href=#505 id=505 data-nosnippet>505</a>                verdict,
-<a href=#506 id=506 data-nosnippet>506</a>                scope: AnswerScope::Session,
-<a href=#507 id=507 data-nosnippet>507</a>            });
-<a href=#508 id=508 data-nosnippet>508</a>            draw_app(<span class="kw-2">&amp;</span>app);
-<a href=#509 id=509 data-nosnippet>509</a>        }
-<a href=#510 id=510 data-nosnippet>510</a>    }
-<a href=#511 id=511 data-nosnippet>511</a>
-<a href=#512 id=512 data-nosnippet>512</a>    <span class="attr">#[test]
-<a href=#513 id=513 data-nosnippet>513</a>    </span><span class="kw">fn </span>draws_connecting_and_down_link_states() {
-<a href=#514 id=514 data-nosnippet>514</a>        palette::set_mode(Mode::Light);
-<a href=#515 id=515 data-nosnippet>515</a>        <span class="kw">let </span><span class="kw-2">mut </span>app = App::new(<span class="string">"/tmp/interfire-tui-down.sock"</span>.into());
-<a href=#516 id=516 data-nosnippet>516</a>        draw_app(<span class="kw-2">&amp;</span>app);
-<a href=#517 id=517 data-nosnippet>517</a>        app.apply(<span class="kw">crate</span>::ipc::IpcEvent::Down(<span class="string">"connect refused"</span>.into()));
-<a href=#518 id=518 data-nosnippet>518</a>        draw_app(<span class="kw-2">&amp;</span>app);
-<a href=#519 id=519 data-nosnippet>519</a>        app.apply(<span class="kw">crate</span>::ipc::IpcEvent::Status(DaemonStatus {
-<a href=#520 id=520 data-nosnippet>520</a>            enforcement: <span class="string">"none"</span>.into(),
-<a href=#521 id=521 data-nosnippet>521</a>            observation: <span class="string">"degraded"</span>.into(),
-<a href=#522 id=522 data-nosnippet>522</a>            traffic: <span class="string">"open"</span>.into(),
-<a href=#523 id=523 data-nosnippet>523</a>            traffic_machine: <span class="string">"open"</span>.into(),
-<a href=#524 id=524 data-nosnippet>524</a>            traffic_user: <span class="string">"open"</span>.into(),
-<a href=#525 id=525 data-nosnippet>525</a>            traffic_effective: <span class="string">"open"</span>.into(),
-<a href=#526 id=526 data-nosnippet>526</a>            ipc_version: <span class="number">1</span>,
-<a href=#527 id=527 data-nosnippet>527</a>            pid: <span class="prelude-val">None</span>,
-<a href=#528 id=528 data-nosnippet>528</a>            rss_kib: <span class="prelude-val">None</span>,
-<a href=#529 id=529 data-nosnippet>529</a>            cpu_jiffies: <span class="prelude-val">None</span>,
-<a href=#530 id=530 data-nosnippet>530</a>        }));
-<a href=#531 id=531 data-nosnippet>531</a>        draw_app(<span class="kw-2">&amp;</span>app);
-<a href=#532 id=532 data-nosnippet>532</a>    }
-<a href=#533 id=533 data-nosnippet>533</a>}
+<a href=#414 id=414 data-nosnippet>414</a>            enabled: <span class="bool-val">true</span>,
+<a href=#415 id=415 data-nosnippet>415</a>        }];
+<a href=#416 id=416 data-nosnippet>416</a>        app.prompts = <span class="macro">vec!</span>[PromptRow {
+<a href=#417 id=417 data-nosnippet>417</a>            id: <span class="number">2</span>,
+<a href=#418 id=418 data-nosnippet>418</a>            executable: <span class="string">"/bin/curl"</span>.into(),
+<a href=#419 id=419 data-nosnippet>419</a>            destination: <span class="string">"203.0.113.1"</span>.into(),
+<a href=#420 id=420 data-nosnippet>420</a>            port: <span class="number">443</span>,
+<a href=#421 id=421 data-nosnippet>421</a>            protocol: <span class="string">"tcp"</span>.into(),
+<a href=#422 id=422 data-nosnippet>422</a>            remaining_secs: <span class="number">30</span>,
+<a href=#423 id=423 data-nosnippet>423</a>        }];
+<a href=#424 id=424 data-nosnippet>424</a>        app.processes = <span class="macro">vec!</span>[ProcessRow {
+<a href=#425 id=425 data-nosnippet>425</a>            pid: <span class="number">100</span>,
+<a href=#426 id=426 data-nosnippet>426</a>            start_ticks: <span class="number">50</span>,
+<a href=#427 id=427 data-nosnippet>427</a>            uid: <span class="number">1000</span>,
+<a href=#428 id=428 data-nosnippet>428</a>            executable: <span class="string">"/bin/curl"</span>.into(),
+<a href=#429 id=429 data-nosnippet>429</a>            cmdline: <span class="string">"curl -s"</span>.into(),
+<a href=#430 id=430 data-nosnippet>430</a>            verdict: <span class="string">"allow"</span>.into(),
+<a href=#431 id=431 data-nosnippet>431</a>            ports: <span class="string">"203.0.113.1:443/allow"</span>.into(),
+<a href=#432 id=432 data-nosnippet>432</a>        }];
+<a href=#433 id=433 data-nosnippet>433</a>        <span class="kw">for </span>sequence <span class="kw">in </span><span class="number">1</span>..=<span class="number">25 </span>{
+<a href=#434 id=434 data-nosnippet>434</a>            app.apply(<span class="kw">crate</span>::ipc::IpcEvent::Audit(AuditStreamRecord {
+<a href=#435 id=435 data-nosnippet>435</a>                sequence,
+<a href=#436 id=436 data-nosnippet>436</a>                message: <span class="macro">format!</span>(<span class="string">"audit-{sequence}"</span>),
+<a href=#437 id=437 data-nosnippet>437</a>            }));
+<a href=#438 id=438 data-nosnippet>438</a>        }
+<a href=#439 id=439 data-nosnippet>439</a>        app.status_message = <span class="prelude-val">Some</span>(<span class="string">"ready"</span>.into());
+<a href=#440 id=440 data-nosnippet>440</a>        app
+<a href=#441 id=441 data-nosnippet>441</a>    }
+<a href=#442 id=442 data-nosnippet>442</a>
+<a href=#443 id=443 data-nosnippet>443</a>    <span class="attr">#[test]
+<a href=#444 id=444 data-nosnippet>444</a>    </span><span class="kw">fn </span>draws_every_tab_in_dark_and_light_modes() {
+<a href=#445 id=445 data-nosnippet>445</a>        <span class="kw">for </span>mode <span class="kw">in </span>[Mode::Dark, Mode::Light] {
+<a href=#446 id=446 data-nosnippet>446</a>            <span class="kw">let </span><span class="kw-2">mut </span>app = sample_app(mode);
+<a href=#447 id=447 data-nosnippet>447</a>            <span class="kw">for </span>tab <span class="kw">in </span>Tab::ALL {
+<a href=#448 id=448 data-nosnippet>448</a>                app.tab = tab;
+<a href=#449 id=449 data-nosnippet>449</a>                app.pane = <span class="kw">if </span>tab.has_split() {
+<a href=#450 id=450 data-nosnippet>450</a>                    Pane::Detail
+<a href=#451 id=451 data-nosnippet>451</a>                } <span class="kw">else </span>{
+<a href=#452 id=452 data-nosnippet>452</a>                    Pane::List
+<a href=#453 id=453 data-nosnippet>453</a>                };
+<a href=#454 id=454 data-nosnippet>454</a>                draw_app(<span class="kw-2">&amp;</span>app);
+<a href=#455 id=455 data-nosnippet>455</a>            }
+<a href=#456 id=456 data-nosnippet>456</a>        }
+<a href=#457 id=457 data-nosnippet>457</a>    }
+<a href=#458 id=458 data-nosnippet>458</a>
+<a href=#459 id=459 data-nosnippet>459</a>    <span class="attr">#[test]
+<a href=#460 id=460 data-nosnippet>460</a>    </span><span class="kw">fn </span>draws_list_focus_and_log_window_titles() {
+<a href=#461 id=461 data-nosnippet>461</a>        <span class="kw">let </span><span class="kw-2">mut </span>app = sample_app(Mode::Dark);
+<a href=#462 id=462 data-nosnippet>462</a>        app.tab = Tab::Events;
+<a href=#463 id=463 data-nosnippet>463</a>        app.pane = Pane::List;
+<a href=#464 id=464 data-nosnippet>464</a>        app.list_selected = <span class="number">20</span>;
+<a href=#465 id=465 data-nosnippet>465</a>        draw_app(<span class="kw-2">&amp;</span>app);
+<a href=#466 id=466 data-nosnippet>466</a>        app.pane = Pane::Detail;
+<a href=#467 id=467 data-nosnippet>467</a>        draw_app(<span class="kw-2">&amp;</span>app);
+<a href=#468 id=468 data-nosnippet>468</a>    }
+<a href=#469 id=469 data-nosnippet>469</a>
+<a href=#470 id=470 data-nosnippet>470</a>    <span class="attr">#[test]
+<a href=#471 id=471 data-nosnippet>471</a>    </span><span class="kw">fn </span>draws_notice_add_rule_and_answer_overlays() {
+<a href=#472 id=472 data-nosnippet>472</a>        <span class="kw">let </span><span class="kw-2">mut </span>app = sample_app(Mode::Dark);
+<a href=#473 id=473 data-nosnippet>473</a>        app.overlay = Overlay::Notice(<span class="string">"test notice"</span>.into());
+<a href=#474 id=474 data-nosnippet>474</a>        draw_app(<span class="kw-2">&amp;</span>app);
+<a href=#475 id=475 data-nosnippet>475</a>
+<a href=#476 id=476 data-nosnippet>476</a>        app.overlay = Overlay::AddRule(AddRuleForm {
+<a href=#477 id=477 data-nosnippet>477</a>            id: <span class="string">"9"</span>.into(),
+<a href=#478 id=478 data-nosnippet>478</a>            executable: <span class="string">"/bin/curl"</span>.into(),
+<a href=#479 id=479 data-nosnippet>479</a>            verdict: <span class="string">"deny"</span>.into(),
+<a href=#480 id=480 data-nosnippet>480</a>            port: <span class="string">"443"</span>.into(),
+<a href=#481 id=481 data-nosnippet>481</a>            focus: AddField::Executable,
+<a href=#482 id=482 data-nosnippet>482</a>        });
+<a href=#483 id=483 data-nosnippet>483</a>        draw_app(<span class="kw-2">&amp;</span>app);
+<a href=#484 id=484 data-nosnippet>484</a>
+<a href=#485 id=485 data-nosnippet>485</a>        app.overlay = Overlay::Traffic(TrafficForm {
+<a href=#486 id=486 data-nosnippet>486</a>            scope: TrafficScopeChoice::User,
+<a href=#487 id=487 data-nosnippet>487</a>            direction: TrafficDirectionChoice::In,
+<a href=#488 id=488 data-nosnippet>488</a>            action: TrafficActionChoice::Unblock,
+<a href=#489 id=489 data-nosnippet>489</a>        });
+<a href=#490 id=490 data-nosnippet>490</a>        draw_app(<span class="kw-2">&amp;</span>app);
+<a href=#491 id=491 data-nosnippet>491</a>
+<a href=#492 id=492 data-nosnippet>492</a>        <span class="kw">for </span>(remaining, verdict) <span class="kw">in </span>[
+<a href=#493 id=493 data-nosnippet>493</a>            (<span class="number">3_u64</span>, AnswerVerdict::Allow),
+<a href=#494 id=494 data-nosnippet>494</a>            (<span class="number">10</span>, AnswerVerdict::Deny),
+<a href=#495 id=495 data-nosnippet>495</a>            (<span class="number">30</span>, AnswerVerdict::Deny),
+<a href=#496 id=496 data-nosnippet>496</a>        ] {
+<a href=#497 id=497 data-nosnippet>497</a>            app.overlay = Overlay::AnswerPrompt(AnswerPromptForm {
+<a href=#498 id=498 data-nosnippet>498</a>                prompt: PromptRow {
+<a href=#499 id=499 data-nosnippet>499</a>                    id: <span class="number">2</span>,
+<a href=#500 id=500 data-nosnippet>500</a>                    executable: <span class="string">"/bin/curl"</span>.into(),
+<a href=#501 id=501 data-nosnippet>501</a>                    destination: <span class="string">"203.0.113.1"</span>.into(),
+<a href=#502 id=502 data-nosnippet>502</a>                    port: <span class="number">443</span>,
+<a href=#503 id=503 data-nosnippet>503</a>                    protocol: <span class="string">"tcp"</span>.into(),
+<a href=#504 id=504 data-nosnippet>504</a>                    remaining_secs: remaining,
+<a href=#505 id=505 data-nosnippet>505</a>                },
+<a href=#506 id=506 data-nosnippet>506</a>                verdict,
+<a href=#507 id=507 data-nosnippet>507</a>                scope: AnswerScope::Session,
+<a href=#508 id=508 data-nosnippet>508</a>            });
+<a href=#509 id=509 data-nosnippet>509</a>            draw_app(<span class="kw-2">&amp;</span>app);
+<a href=#510 id=510 data-nosnippet>510</a>        }
+<a href=#511 id=511 data-nosnippet>511</a>    }
+<a href=#512 id=512 data-nosnippet>512</a>
+<a href=#513 id=513 data-nosnippet>513</a>    <span class="attr">#[test]
+<a href=#514 id=514 data-nosnippet>514</a>    </span><span class="kw">fn </span>draws_connecting_and_down_link_states() {
+<a href=#515 id=515 data-nosnippet>515</a>        palette::set_mode(Mode::Light);
+<a href=#516 id=516 data-nosnippet>516</a>        <span class="kw">let </span><span class="kw-2">mut </span>app = App::new(<span class="string">"/tmp/interfire-tui-down.sock"</span>.into());
+<a href=#517 id=517 data-nosnippet>517</a>        draw_app(<span class="kw-2">&amp;</span>app);
+<a href=#518 id=518 data-nosnippet>518</a>        app.apply(<span class="kw">crate</span>::ipc::IpcEvent::Down(<span class="string">"connect refused"</span>.into()));
+<a href=#519 id=519 data-nosnippet>519</a>        draw_app(<span class="kw-2">&amp;</span>app);
+<a href=#520 id=520 data-nosnippet>520</a>        app.apply(<span class="kw">crate</span>::ipc::IpcEvent::Status(DaemonStatus {
+<a href=#521 id=521 data-nosnippet>521</a>            enforcement: <span class="string">"none"</span>.into(),
+<a href=#522 id=522 data-nosnippet>522</a>            observation: <span class="string">"degraded"</span>.into(),
+<a href=#523 id=523 data-nosnippet>523</a>            traffic: <span class="string">"open"</span>.into(),
+<a href=#524 id=524 data-nosnippet>524</a>            traffic_machine: <span class="string">"open"</span>.into(),
+<a href=#525 id=525 data-nosnippet>525</a>            traffic_user: <span class="string">"open"</span>.into(),
+<a href=#526 id=526 data-nosnippet>526</a>            traffic_effective: <span class="string">"open"</span>.into(),
+<a href=#527 id=527 data-nosnippet>527</a>            ipc_version: <span class="number">1</span>,
+<a href=#528 id=528 data-nosnippet>528</a>            pid: <span class="prelude-val">None</span>,
+<a href=#529 id=529 data-nosnippet>529</a>            rss_kib: <span class="prelude-val">None</span>,
+<a href=#530 id=530 data-nosnippet>530</a>            cpu_jiffies: <span class="prelude-val">None</span>,
+<a href=#531 id=531 data-nosnippet>531</a>        }));
+<a href=#532 id=532 data-nosnippet>532</a>        draw_app(<span class="kw-2">&amp;</span>app);
+<a href=#533 id=533 data-nosnippet>533</a>    }
+<a href=#534 id=534 data-nosnippet>534</a>}
 </code></pre></div></section></main></body></html>
