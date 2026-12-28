@@ -1,0 +1,17 @@
+# cargo-audit ignore list. `make audit` reads this file.
+# RUSTSEC-2026-0344: ruzstd via object 0.36 / aya; object >=0.40 needs an aya bump.
+# Remaining IDs: unmaintained transitives with no patched crate upgrade.
+# cargo-deny already skips those via unmaintained = "workspace".
+[advisories]
+ignore = [
+  "RUSTSEC-2026-0344",
+  "RUSTSEC-2026-0543",
+  "RUSTSEC-2024-0384",
+  "RUSTSEC-2024-0436",
+  "RUSTSEC-2025-0134",
+  "RUSTSEC-2026-0206",
+  "RUSTSEC-2026-0192",
+  "RUSTSEC-2026-0371",
+  "RUSTSEC-2026-0370",
+  "RUSTSEC-2026-0372",
+]
