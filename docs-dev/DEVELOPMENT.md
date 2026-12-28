@@ -30,7 +30,7 @@ make machete        # unused deps; needs cargo-machete
 make outdated       # needs cargo-outdated
 make fuzz           # nightly + cargo-fuzz; default parse-request
 make geiger         # needs cargo-geiger
-make audit          # needs cargo-audit
+make audit          # needs cargo-audit; ignore list in .cargo/audit.toml
 make deny           # needs cargo-deny; config deny.toml
 make ci             # lint + test + doc
 make ebpf           # nightly + bpf-linker; refreshes embedded object

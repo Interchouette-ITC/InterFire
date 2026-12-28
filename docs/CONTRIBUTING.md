@@ -25,7 +25,7 @@
 | `make outdated`         | Outdated crates report (`cargo outdated`; local)                                                      |
 | `make fuzz`             | `cargo +nightly fuzz` (default target `parse-request`: `Request::parse`; local)                       |
 | `make geiger`           | Unsafe surface report (`cargo geiger`; local)                                                         |
-| `make audit`            | `cargo audit`                                                                                         |
+| `make audit`            | `cargo audit` (ignore list: `.cargo/audit.toml`)                                                      |
 | `make deny`             | `cargo deny check`                                                                                    |
 | `make doc`              | rustdoc → `docs/api-rust/` (excludes `interfire-ui` and the BPF program crate)                        |
 | `make ci`               | `lint` + `test` + `doc`                                                                               |
