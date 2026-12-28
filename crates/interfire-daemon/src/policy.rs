@@ -274,6 +274,7 @@ mod tests {
                 port: Some(8443),
                 verdict: RuleVerdict::Allow,
                 scope: Scope::Permanent,
+                enabled: true,
             })
             .unwrap();
         let mut cache = ProcessCache::new(8);
@@ -360,6 +361,7 @@ mod tests {
                 port: Some(9_100),
                 verdict: RuleVerdict::Allow,
                 scope: Scope::Permanent,
+                enabled: true,
             })
             .unwrap();
         rules
@@ -373,6 +375,7 @@ mod tests {
                 port: Some(9_100),
                 verdict: RuleVerdict::Deny,
                 scope: Scope::Permanent,
+                enabled: true,
             })
             .unwrap();
 
@@ -429,6 +432,7 @@ mod tests {
                 port: Some(9_200),
                 verdict: RuleVerdict::Deny,
                 scope: Scope::Permanent,
+                enabled: true,
             })
             .unwrap();
         let mut cache = ProcessCache::new(8);

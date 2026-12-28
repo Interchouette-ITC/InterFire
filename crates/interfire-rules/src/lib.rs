@@ -60,13 +60,23 @@ pub struct Rule {
     pub port: Option<u16>,
     pub verdict: Verdict,
     pub scope: Scope,
+    /// When false, the rule is stored but skipped during matching.
+    #[serde(default = "default_enabled")]
+    pub enabled: bool,
+}
+
+const fn default_enabled() -> bool {
+    true
 }
 
 impl Rule {
     /// Return whether this rule applies to `connection`.
+    ///
+    /// Disabled rules never match.
     #[must_use]
     pub fn matches(&self, connection: &Connection) -> bool {
-        self.executable == connection.executable
+        self.enabled
+            && self.executable == connection.executable
             && self
                 .protocol
                 .is_none_or(|value| value == connection.protocol)
@@ -131,6 +141,17 @@ impl RuleSet {
         let before = self.rules.len();
         self.rules.retain(|rule| rule.id != id);
         before != self.rules.len()
+    }
+
+    /// Set whether the rule with `id` participates in matching.
+    ///
+    /// Returns `false` when no rule has that id.
+    pub fn set_enabled(&mut self, id: u64, enabled: bool) -> bool {
+        let Some(rule) = self.rules.iter_mut().find(|rule| rule.id == id) else {
+            return false;
+        };
+        rule.enabled = enabled;
+        true
     }
 
     #[must_use]
@@ -274,6 +295,7 @@ mod tests {
             port: None,
             verdict,
             scope: Scope::Permanent,
+            enabled: true,
         }
     }
 
@@ -301,6 +323,33 @@ mod tests {
         rules.insert(rule(1, Verdict::Allow)).unwrap();
         rules.insert(rule(2, Verdict::Deny)).unwrap();
         assert_eq!(rules.verdict_for(&connection()), Verdict::Deny);
+    }
+
+    #[test]
+    fn disabled_rule_does_not_match() {
+        let mut rules = RuleSet::default();
+        rules.insert(rule(1, Verdict::Allow)).unwrap();
+        assert!(rules.set_enabled(1, false));
+        assert_eq!(rules.verdict_for(&connection()), Verdict::Prompt);
+        assert!(rules.set_enabled(1, true));
+        assert_eq!(rules.verdict_for(&connection()), Verdict::Allow);
+        assert!(!rules.set_enabled(99, false));
+    }
+
+    #[test]
+    fn load_defaults_missing_enabled_to_true() {
+        let path = std::env::temp_dir().join(format!(
+            "interfire-rules-enabled-{}.toml",
+            std::process::id()
+        ));
+        std::fs::write(
+            &path,
+            "schema_version = 1\n\n[[rules]]\nid = 1\nexecutable = \"/usr/bin/curl\"\nverdict = \"allow\"\nscope = \"permanent\"\n",
+        )
+        .unwrap();
+        let loaded = RulesStore::new(&path).load().unwrap();
+        assert!(loaded.rules()[0].enabled);
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]

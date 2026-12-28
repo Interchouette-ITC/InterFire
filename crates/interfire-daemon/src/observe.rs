@@ -400,6 +400,7 @@ mod tests {
                     port: Some(9443),
                     verdict: RuleVerdict::Allow,
                     scope: Scope::Permanent,
+                    enabled: true,
                 })
                 .expect("rule");
         }

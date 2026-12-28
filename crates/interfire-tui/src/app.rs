@@ -1269,6 +1269,7 @@ mod tests {
             executable: "/bin/curl".into(),
             verdict: "Allow".into(),
             port: 443,
+            enabled: true,
         }]));
         assert_eq!(
             app.visible_list(usize::MAX).items[0],

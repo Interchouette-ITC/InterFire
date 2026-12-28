@@ -28,3 +28,4 @@ ignore:
   - "crates/interfire-ebpf-programs"
   - "crates/interfire-daemon/src/main.rs"
   - "crates/interfirectl/src/main.rs"
+  - "crates/interfire-mcp/src/main.rs"

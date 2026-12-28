@@ -411,6 +411,7 @@ mod tests {
             executable: "/bin/curl".into(),
             verdict: "allow".into(),
             port: 443,
+            enabled: true,
         }];
         app.prompts = vec![PromptRow {
             id: 2,

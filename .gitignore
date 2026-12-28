@@ -5,6 +5,7 @@ crates/interfire-ebpf-programs/target/
 .cargo/
 !.cargo/
 !.cargo/config.toml
+!.cargo/audit.toml
 *.swp
 coverage/
 fuzz/target/
